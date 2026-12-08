@@ -6,20 +6,17 @@ import { User } from '../../db/entities/user.entity';
 import { MyLoggerService } from '../common/logger/myLogger.service';
 import { PasswordEncriptService } from '../common/password-encript/password-encript.service';
 import { UsersResolver } from './users.resolver';
-import { JwtTokenService } from '../common/jwt-token/jwt-token.service';
-import { JwtModule } from '@nestjs/jwt';
+import { CommonModule } from '../common/common.module';
 import { MailService } from '../common/mail/mail.service';
+import { UserAccessGuard } from '../common/jwt-token/user-access.guard';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([User]),  // Registra la entidad User como un repositorio
-    JwtModule.register({ 
-      secret: 'trxt385J*', 
-      signOptions: { expiresIn: '1d' } 
-    }),
+    CommonModule,
   ],
   controllers: [UsersController],
-  providers: [UsersService, MyLoggerService, PasswordEncriptService, UsersResolver, JwtTokenService, MailService],
-  exports: [UsersResolver],
+  providers: [UsersService, MyLoggerService, PasswordEncriptService, UsersResolver, MailService, UserAccessGuard],
+  exports: [UsersResolver, CommonModule],
 })
 export class UsersModule {}

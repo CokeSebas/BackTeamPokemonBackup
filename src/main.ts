@@ -1,7 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import * as dotenv from 'dotenv';
-import rateLimit from 'express-rate-limit';
+import { configureApp } from './app-setup';
 
 async function bootstrap() {
   dotenv.config(); // Cargar variables de entorno desde .env
@@ -9,29 +9,7 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const port = process.env.PORT || 3000;
 
-  const limiter = rateLimit({
-    windowMs: 1 * 60 * 1000, // 1 minuto
-    max: 60, // Limitar a 10 solicitudes por IP
-  });
-
-  // Habilitar CORS con configuración predeterminada
-  app.enableCors({
-    origin: [
-      'http://localhost:3000',
-      'https://pokecircuit.com',
-    ],
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: [
-      'Content-Type',
-      'Authorization',
-      'x-api-key',
-    ],
-  });
-
-  // Configurar prefijo global para todas las rutas (opcional)
-  app.setGlobalPrefix('api');
-
-  app.use(limiter); // Aplicar rate limiting a toda la aplicación
+  configureApp(app);
 
 
 

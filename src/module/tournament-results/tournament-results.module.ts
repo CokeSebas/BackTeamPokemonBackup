@@ -4,11 +4,13 @@ import { TournamentRoundResultController } from './tournament-round-result.contr
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { TournamentRoundResultEntity } from 'src/db/entities/tournament-result.entity';
 import { TournamentRoundEntity } from 'src/db/entities/tournament-round.entity';
+import { TournamentAccessModule } from '../tournaments/tournament-access.module';
 
 @Module({
   controllers: [TournamentRoundResultController],
   providers: [TournamentRoundResultService],
   imports: [
+    TournamentAccessModule,
     TypeOrmModule.forFeature([
       TournamentRoundResultEntity,
       TournamentRoundEntity

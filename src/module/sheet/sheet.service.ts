@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import axios from 'axios';
+import { fetchExternalText, validateExternalUrl } from '../common/external-url/external-url';
 import { parse } from 'csv-parse/sync';
 import { TeamsService } from '../teams/teams.service';
 import { TeamsResolver } from '../teams/teams.resolver';
@@ -17,7 +17,6 @@ export class SheetService {
 
   async syncFromGoogleSheet(url: string, subFormatId: number) {
     console.log('Starting sync from Google Sheet...');
-    console.log('url to fetch:', url);
 
     const normalize = (value: string) => {
       if (!value) return value;
@@ -29,9 +28,9 @@ export class SheetService {
         .replace(/\/$/, '');
     };
 
-    const response = await axios.get(url);
+    const csv = await fetchExternalText(url, 'sheet');
 
-    const raw = parse(response.data, {
+    const raw = parse(csv, {
       skip_empty_lines: true,
     });
 
@@ -85,17 +84,19 @@ export class SheetService {
           !team.pokepaste.includes('extract'),
       );
 
-    const dbUrlsRaw = await this.teamsService.findAllUrlPastes();
-    const dbUrls = new Set(dbUrlsRaw.map(normalize));
+    const dbUrls = new Set(await this.teamsService.findExistingNormalizedUrlPastes(
+      filtered.map(team => team.pokepaste),
+    ));
 
     const notInDb = filtered.filter(
       (team) => !dbUrls.has(team.pokepaste),
     );
 
+    for (const team of notInDb) validateExternalUrl(team.pokepaste, 'paste');
+
     
-    await Promise.all(
-      notInDb.map((team) =>
-        this.teamsService.create({
+    const createdTeams = await this.teamsService.createBulkFromPastes(
+      notInDb.map((team) => ({
           teamName: team.teamDescription,
           urlPaste: team.pokepaste,
           formatId: 1,
@@ -105,8 +106,8 @@ export class SheetService {
           descUso: team.linkToSource ?? '',
           tournamentUsing: team.tournamentEvent ?? '',
           codeRental: team.codeRental ?? null, // 👈 aquí
-        }),
-      ),
+        })),
+      subFormatId,
     );
 
     if (notInDb.length > 0) {
@@ -123,7 +124,7 @@ export class SheetService {
       });
     }
 
-    await this.teamsResolver.actualizarPokes();
+    const imageUpdate = await this.teamsResolver.updateImportedTeamImages(createdTeams);
 
     console.log('Sync completed. Total teams in CSV:', filtered.length);
 
@@ -131,6 +132,7 @@ export class SheetService {
       totalTeamsCsv: filtered.length,
       totalNewTeams: notInDb.length,
       newTeams: notInDb,
+      imageUpdate,
     };
   }
   

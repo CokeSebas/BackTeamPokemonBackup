@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Param, Post, Res } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Res, Req, SetMetadata, UseGuards, ValidationPipe } from '@nestjs/common';
 import { TournamentsService } from './tournaments.service';
 import { MyLoggerService } from '../common/logger/myLogger.service';
 import { CreateTournamentDto } from './dto/create-tournament.dto';
 import { Response } from 'express';
 import { TournamentResolver } from "./tournament.resolver";
+import { TournamentAccessGuard, TOURNAMENT_ID_SOURCE } from './tournament-access.guard';
 
 @Controller('tournaments')
 export class TournamentsController {
@@ -20,10 +21,12 @@ export class TournamentsController {
   }
 
   @Post()
-  async create(@Body() createTournamentDto: CreateTournamentDto, @Res() res: Response): Promise<Object> {
+  @UseGuards(TournamentAccessGuard)
+  @SetMetadata(TOURNAMENT_ID_SOURCE, 'create')
+  async create(@Body(new ValidationPipe({ transform: true })) createTournamentDto: CreateTournamentDto, @Res() res: Response, @Req() req: any): Promise<Object> {
     this.logger.log('(C) Creating tournament', TournamentsController.name);
 
-    const salida = await this.tournamentResolver.create(createTournamentDto);
+    const salida = await this.tournamentResolver.create(createTournamentDto, req.user.userId);
 
     if(salida[0].status == 'success'){
       return res.status(salida[0].code).json({salida});

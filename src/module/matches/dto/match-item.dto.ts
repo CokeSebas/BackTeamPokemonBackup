@@ -6,7 +6,9 @@ import {
   ArrayMaxSize,
   IsInt,
   Min,
-  ValidateNested
+  ValidateNested,
+  IsNotEmpty,
+  IsObject,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -17,12 +19,14 @@ export class MatchPokemonDto {
   id: number;
 
   @IsString()
+  @IsNotEmpty()
   name: string;
 }
 
 // 🔥 DTO del match
 export class MatchItemDto {
   @IsString()
+  @IsNotEmpty()
   opponentName: string;
 
   @IsIn(['win', 'loss', 'tie'])
@@ -31,6 +35,7 @@ export class MatchItemDto {
   @IsArray()
   @ArrayMinSize(6)
   @ArrayMaxSize(6)
+  @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Type(() => MatchPokemonDto)
   pokemons: MatchPokemonDto[];

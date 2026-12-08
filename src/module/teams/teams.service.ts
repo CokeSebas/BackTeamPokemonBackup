@@ -11,6 +11,9 @@ import * as qs from 'qs';
 
 import { VisionService } from '../vision/vision.service';
 import { DetectedCard, ParserService } from '../parser/parser.service';
+import { validateExternalUrl } from '../common/external-url/external-url';
+import { PublicListQueryDto } from '../common/dto/public-list-query.dto';
+import { normalizedSql, searchPattern } from '../common/public-list-search';
 
 type ImageKind = 'info' | 'stats' | 'unknown';
 
@@ -78,6 +81,9 @@ export class TeamsService {
             'Content-Type': 'application/x-www-form-urlencoded',
           },
           maxRedirects: 0, // 🔥 clave
+          timeout: 10000,
+          maxContentLength: 1024 * 1024,
+          maxBodyLength: 1024 * 1024,
           validateStatus: status => status === 302 || status === 303,
         }
       );
@@ -87,6 +93,7 @@ export class TeamsService {
     }
 
     createTeamDto.urlPaste = location ? `https://pokepast.es${location}` : createTeamDto.urlPaste;
+    validateExternalUrl(createTeamDto.urlPaste, 'paste');
 
     const { subFormatId, ...teamData } = createTeamDto;
 
@@ -105,6 +112,28 @@ export class TeamsService {
     return this.teamRepository.save(team);
   }
 
+  async createBulkFromPastes(teams: CreateTeamDto[], subFormatId: number): Promise<Teams[]> {
+    if (teams.length === 0) return [];
+
+    const subformat = await this.subformatRepository.findOne({ where: { id: subFormatId } });
+    if (!subformat) throw new NotFoundException('Subformat not found');
+
+    for (const team of teams) {
+      if (team.subFormatId !== subFormatId) throw new BadRequestException('Subformat mismatch');
+      validateExternalUrl(team.urlPaste, 'paste');
+    }
+
+    const batchSize = 50;
+    const savedTeams: Teams[] = [];
+    for (let start = 0; start < teams.length; start += batchSize) {
+      const entities = teams.slice(start, start + batchSize).map(({ subFormatId: _id, ...data }) =>
+        this.teamRepository.create({ ...data, subformat }),
+      );
+      savedTeams.push(...await this.teamRepository.save(entities));
+    }
+    return savedTeams;
+  }
+
   async findAll() {
     this.logger.log('(S) Getting all teams: ', TeamsService.name);
     return this.teamRepository.find({ where: { isPublic: true }});
@@ -121,6 +150,29 @@ export class TeamsService {
       .getMany();                               // Devuelve los resultados
   }
 
+  async findPublicPage(options: PublicListQueryDto) {
+    const page = options.page ?? 1;
+    const limit = options.limit ?? 10;
+    const query = this.teamRepository.createQueryBuilder('t')
+      .innerJoinAndSelect('t.subformat', 's')
+      .where('t.is_public = :isPublic', { isPublic: true })
+      .andWhere('t.sub_format_id > 6');
+    if (options.subFormatId !== undefined) {
+      query.andWhere('s.id = :subFormatId', { subFormatId: options.subFormatId });
+    }
+    if (options.search?.trim()) {
+      const imageNames = [1, 2, 3, 4, 5, 6].map((index) => {
+        const fileName = `regexp_replace(split_part(split_part(t.poke${index}, '?', 1), '#', 1), '^.*/', '')`;
+        const name = `replace(replace(regexp_replace(${fileName}, '\\.[^.]*$', ''), '-', ' '), '_', ' ')`;
+        return `${normalizedSql(name)} LIKE :search`;
+      });
+      query.andWhere(`(${normalizedSql('t.teamName')} LIKE :search OR ${imageNames.join(' OR ')})`, { search: searchPattern(options.search) });
+    }
+    const [items, total] = await query.orderBy('t.id', 'DESC')
+      .skip((page - 1) * limit).take(limit).getManyAndCount();
+    return { items, total, page, limit, totalPages: Math.ceil(total / limit) };
+  }
+
   async findAllHome(){
     this.logger.log('(S) Getting all teams: ', TeamsService.name);
     return this.teamRepository.find({where: { isPublic: true }, order: { id: 'desc' }});
@@ -133,7 +185,7 @@ export class TeamsService {
       .innerJoinAndSelect('t.subformat', 's')   // INNER JOIN con la tabla subformats
       .where('t.is_public = :isPublic', { isPublic: true }) // Filtro para is_public = true
       .orderBy('t.id', 'DESC')
-      .limit(20) // Limitar a los 20 equipos más recientes
+      .limit(12) // La página de inicio muestra los 12 equipos más recientes
       .getMany();                               // Devuelve los resultados
   }
 
@@ -186,9 +238,11 @@ async findOneJoin(id: number, onlyPublic: boolean = false) {
     return this.teamRepository.findOne({ where: { teamName: name } });
   }
 
-  async update(id: number, updateTeamDto: UpdateTeamDto) {
+  async update(id: number, updateTeamDto: UpdateTeamDto, userId: number) {
     this.logger.log('(S) Updating team: '+id, TeamsService.name);
-    return this.teamRepository.update(id, updateTeamDto);
+    const { userId: ignoredOwner, ...updates } = updateTeamDto;
+    if (updates.urlPaste !== undefined) validateExternalUrl(updates.urlPaste, 'paste');
+    return this.teamRepository.update({ id, userId }, updates);
   }
 
   remove(id: number) {
@@ -235,6 +289,25 @@ async findOneJoin(id: number, onlyPublic: boolean = false) {
     });
 
     return teams.map((t) => t.urlPaste);
+  }
+
+  async findExistingNormalizedUrlPastes(urls: string[]): Promise<string[]> {
+    const candidates = [...new Set(urls)];
+    const existing = new Set<string>();
+    // Equivale a trim() de JavaScript, incluidos espacios Unicode.
+    const whitespace = [9, 10, 11, 12, 13, 32, 160, 5760, 8192, 8193, 8194, 8195, 8196, 8197, 8198, 8199, 8200, 8201, 8202, 8232, 8233, 8239, 8287, 12288, 65279]
+      .map(code => `chr(${code})`).join(' || ');
+    const normalized = `regexp_replace(lower(btrim(split_part(t.url_paste, '?', 1), ${whitespace})), '/$', '')`;
+    const batchSize = 500;
+    for (let start = 0; start < candidates.length; start += batchSize) {
+      const rows = await this.teamRepository.createQueryBuilder('t')
+        .select(normalized, 'url')
+        .distinct(true)
+        .where(`${normalized} IN (:...urls)`, { urls: candidates.slice(start, start + batchSize) })
+        .getRawMany<{ url: string }>();
+      rows.forEach(row => existing.add(row.url));
+    }
+    return [...existing];
   }
 
   async readImages(

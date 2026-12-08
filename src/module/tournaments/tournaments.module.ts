@@ -5,9 +5,11 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { Tournaments } from '../../db/entities/tournaments.entity';
 import { MyLoggerService } from '../common/logger/myLogger.service';
 import { TournamentResolver } from './tournament.resolver';
+import { TournamentAccessModule } from './tournament-access.module';
 
 @Module({
   imports: [
+    TournamentAccessModule,
     TypeOrmModule.forFeature([
       Tournaments
     ])

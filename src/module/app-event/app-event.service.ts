@@ -3,15 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
 import { AppEvent } from '../../db/entities/app-events.entity';
-
-interface CreateAppEventDto {
-  userId?: number | null;
-  eventType: string;
-  teamName?: string | null;
-  actionType?: string | null;
-  language?: string | null;
-  userAgent?: string | null;
-}
+import { CreateAppEventDto } from './dto/create-app-event.dto';
 
 @Injectable()
 export class AppEventService {

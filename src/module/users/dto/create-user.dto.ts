@@ -1,24 +1,41 @@
-import { IsString, IsEmail, IsOptional, IsEnum, IsBoolean } from 'class-validator';
+import {
+  IsString,
+  IsEmail,
+  IsOptional,
+  IsIn,
+  IsBoolean,
+  IsNotEmpty,
+  MaxLength,
+  ValidateIf,
+} from 'class-validator';
 
 export class CreateUserDto {
   @IsString()
-  name: string;  // Nombre completo del usuario
+  @IsNotEmpty()
+  @MaxLength(255)
+  name: string; // Nombre completo del usuario
 
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(255)
   lastName: string;
 
   @IsEmail()
-  email: string;  // Correo electrónico del usuario (debe ser válido)
+  @MaxLength(255)
+  email: string; // Correo electrónico del usuario (debe ser válido)
+
+  @ValidateIf((user) => user.provider !== 'google' || user.passwordHash != null)
+  @IsString()
+  @IsNotEmpty()
+  passwordHash: string; // Contraseña del usuario (opcional si se utiliza OAuth)
 
   @IsString()
-  passwordHash: string;  // Contraseña del usuario (opcional si se utiliza OAuth)
+  @IsOptional() // Este campo es opcional si el usuario se registra a través de Google
+  @MaxLength(255)
+  avatarUrl?: string; // URL de la imagen de perfil del usuario
 
-  @IsString()
-  @IsOptional()  // Este campo es opcional si el usuario se registra a través de Google
-  avatarUrl?: string;  // URL de la imagen de perfil del usuario
-
-  @IsEnum(['local', 'google'])
-  provider: 'local' | 'google';  // Proveedor de autenticación
+  @IsIn(['local', 'google'])
+  provider: 'local' | 'google'; // Proveedor de autenticación
 
   @IsBoolean()
   @IsOptional()
@@ -31,5 +48,4 @@ export class CreateUserDto {
   @IsBoolean()
   @IsOptional()
   isOrganizer?: boolean;
-
 }

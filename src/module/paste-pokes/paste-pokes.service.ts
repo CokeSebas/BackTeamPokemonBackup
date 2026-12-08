@@ -1,12 +1,12 @@
 // paste.service.ts
 import { Injectable } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
-import { lastValueFrom } from 'rxjs';
 import { InjectRepository } from '@nestjs/typeorm';
 import { SubFormat } from '../../db/entities/subFormat.entity';
 import { Pokemon } from '../../db/entities/pokemon.entity';
 import { Repository } from 'typeorm';
 import { ImageValidatorService } from '../common/img-validator/img-validator.service';
+import { fetchPasteJson, pasteJsonUrl } from '../common/external-url/external-url';
 
 @Injectable()
 export class PastePokesService {
@@ -22,15 +22,7 @@ export class PastePokesService {
   private paradoxPastPokes = ['flutter mane', 'great tusk', 'scream tail', 'brute bonnet', 'slither wing', 'sandy shocks', 'roaring moon', 'walking wake', 'gouging fire', 'raging bolt'];
 
   async getTeamJson(urlPaste: string) {
-    console.log('(S) getTeamJson:', urlPaste);
-    try {
-      const response = await lastValueFrom(
-        this.httpService.get(urlPaste),
-      );
-      return response.data;
-    } catch (error) {
-      throw new Error('Error al obtener los datos del equipo de Pokémon');
-    }
+    return fetchPasteJson(urlPaste);
   }
   
 
@@ -222,7 +214,7 @@ export class PastePokesService {
   }
 
   async importPaste(url: string, subFormatId: number, userId: number) {
-    const teamJson = await this.getTeamJson(`${url}/json`);
+    const teamJson = await this.getTeamJson(pasteJsonUrl(url));
     if (!teamJson?.paste) {
       throw new Error('El paste no contiene información válida');
     }

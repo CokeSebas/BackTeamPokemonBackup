@@ -7,9 +7,13 @@ import {
   BadRequestException,
   Get,
   ParseIntPipe,
+  UseGuards,
+  SetMetadata,
 } from '@nestjs/common';
+import { TournamentAccessGuard, TOURNAMENT_ID_SOURCE } from '../tournaments/tournament-access.guard';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { TournamentStandingService } from './tournament-standing.service';
+import { HTML_UPLOAD_OPTIONS, validateHtmlUpload } from '../common/html-upload';
 
 @Controller('tournament-standing')
 export class TournamentStandingController {
@@ -18,26 +22,16 @@ export class TournamentStandingController {
   ) {}
 
   @Post('upload-standing/:tournamentId')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseGuards(TournamentAccessGuard)
+  @SetMetadata(TOURNAMENT_ID_SOURCE, 'tournamentId')
+  @UseInterceptors(FileInterceptor('file', HTML_UPLOAD_OPTIONS))
   async uploadStanding(
     @Param('tournamentId') tournamentId: string,
     @UploadedFile() file: Express.Multer.File,
   ) {
-    if (!file) {
-      throw new BadRequestException(
-        'Debe enviar un archivo HTML',
-      );
-    }
-
-    if (!file.mimetype.includes('html')) {
-      throw new BadRequestException(
-        'El archivo debe ser de tipo HTML',
-      );
-    }
-
     await this.tournamentStandingService.registerStandingFromHtml(
       Number(tournamentId),
-      file.buffer.toString('utf-8'),
+      validateHtmlUpload(file),
     );
 
     return {

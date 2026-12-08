@@ -1,6 +1,7 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Body, Controller, Get, Post, ValidationPipe } from '@nestjs/common';
 import { NotificationService } from './notification.service';
 import { Notification } from '../../db/entities/notification.entity';
+import { CreateNotificationDto } from './dto/create-notification.dto';
 
 @Controller('notification')
 export class NotificationController {
@@ -15,8 +16,8 @@ export class NotificationController {
 
   @Post()
   async createNotification(
-    @Body() notification: Partial<Notification>,
+    @Body(new ValidationPipe({ transform: true, whitelist: true })) notification: CreateNotificationDto,
   ): Promise<Notification> {
-    return this.notificationService.createNotification(notification);
+    return this.notificationService.createNotification({ ...notification, publishDate: notification.publishDate as unknown as Date });
   }
 }

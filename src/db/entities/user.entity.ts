@@ -44,17 +44,17 @@ export class User {
   @UpdateDateColumn({ type: 'timestamptz', name: 'updated_at' })
   updatedAt: Date; // Fecha de última actualización
 
-  @Column({ type: 'boolean', default: true, name: 'is_active' })
-  isActive: boolean;
+  @Column({ type: 'boolean', nullable: true, name: 'is_active' })
+  isActive: boolean | null;
   
   @Column({name: 'nick_name'})
   nickName: string;
   
-  @Column({ type: 'boolean', default: true, name: 'is_organizer' })
-  isOrganizer: boolean;
+  @Column({ type: 'boolean', default: false, nullable: true, name: 'is_organizer' })
+  isOrganizer: boolean | null;
   
-  @Column({ type: 'boolean', default: true, name: 'is_admin' })
-  isAdmin: boolean;
+  @Column({ type: 'boolean', default: false, nullable: true, name: 'is_admin' })
+  isAdmin: boolean | null;
 
   @OneToMany(() => Match, (match) => match.user)
   matches: Match[];

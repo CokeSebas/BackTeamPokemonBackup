@@ -2,6 +2,7 @@ import { IsInt, Min, Max } from 'class-validator';
 
 export class CreateTopPlayerPokemonDto {
   @IsInt()
+  @Min(1)
   pokemonId: number;
 
   @IsInt()

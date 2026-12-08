@@ -6,6 +6,8 @@ import { ImageValidatorService } from '../common/img-validator/img-validator.ser
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Pokemon } from 'src/db/entities/pokemon.entity';
 import { SubFormatsModule } from '../subFormats/subFormats.module';
+import { ConfigModule } from '@nestjs/config';
+import { BulkOperationGuard } from '../../auth/bulk-operation.guard';
 
 @Module({
   imports: [
@@ -13,9 +15,10 @@ import { SubFormatsModule } from '../subFormats/subFormats.module';
       Pokemon
     ]),
     SubFormatsModule,
-    HttpModule
+    HttpModule,
+    ConfigModule,
   ],
   controllers: [PastePokesController],
-  providers: [PastePokesService, ImageValidatorService],
+  providers: [PastePokesService, ImageValidatorService, BulkOperationGuard],
 })
 export class PastePokesModule {}

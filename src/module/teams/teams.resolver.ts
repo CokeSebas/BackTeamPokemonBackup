@@ -2,12 +2,14 @@ import { Injectable } from "@nestjs/common";
 import { TeamsService } from "./teams.service";
 import { MyLoggerService } from "../common/logger/myLogger.service";
 import { CreateTeamDto } from "./dto/create-team.dto";
-import { lastValueFrom } from 'rxjs';
 import { HttpService } from "@nestjs/axios";
 import { ImageValidatorService } from "../common/img-validator/img-validator.service";
 import { JwtTokenService } from "../common/jwt-token/jwt-token.service";
 import { UpdateTeamDto } from "./dto/update-team.dto";
 import { UsersResolver } from "../users/users.resolver";
+import { Teams } from '../../db/entities/team.entity';
+import { fetchPasteJson, pasteJsonUrl } from '../common/external-url/external-url';
+import { PublicListQueryDto } from '../common/dto/public-list-query.dto';
 
 @Injectable()
 export class TeamsResolver {
@@ -31,7 +33,9 @@ export class TeamsResolver {
 
     if(team){
       
-      await this.actualizarPokes();
+      if (team.poke1 == null) {
+        await this.updateTeamImages(team);
+      }
 
       salida = [{
         message: 'Team created',
@@ -48,10 +52,12 @@ export class TeamsResolver {
     return salida;
   }
 
-  async getAll(){
+  async getAll(query: PublicListQueryDto = {}){
     this.logger.log('(R) Getting all teams: ', TeamsResolver.name);
     //let teams = await this.teamsService.findAll();
-    let teams = await this.teamsService.findAllJoin();
+    const paginated = [query.page, query.limit, query.search, query.subFormatId].some(value => value !== undefined);
+    const result = paginated ? await this.teamsService.findPublicPage(query) : null;
+    let teams = result ? result.items : await this.teamsService.findAllJoin();
 
     let salida = [], datos = [];
 
@@ -88,7 +94,8 @@ export class TeamsResolver {
       message: 'Teams obtained correctly',
       status: 'success',
       code: 200,
-      data: datos
+      data: datos,
+      ...(result && { pagination: { page: result.page, limit: result.limit, total: result.total, totalPages: result.totalPages } })
     }];
 
     return salida;
@@ -152,7 +159,7 @@ export class TeamsResolver {
 
     if (team) {
       const teamJson = await this.getTeamJson(
-        team.urlPaste.trim() + '/json'
+        pasteJsonUrl(team.urlPaste)
       );
 
       data = await this.getDetailTeam(teamJson, team);
@@ -176,7 +183,7 @@ export class TeamsResolver {
   }
 
 
-  async getUserTeam(id: number, token: string) {
+  async getUserTeam(id: number, userId: number) {
     this.logger.log(
       '(R) Getting user team: ' + id,
       TeamsResolver.name
@@ -196,20 +203,8 @@ export class TeamsResolver {
       }];
     }
 
-    // Validar que exista el token Bearer
-    if (!token || !/^Bearer \S+$/i.test(token)) {
-      return [{
-        message: 'Token de autenticación requerido',
-        status: 'error',
-        code: 401
-      }];
-    }
-
-    const tokenUser = token.split(' ')[1];
-    const idUser = await this.jwtTokenService.decodeToken(tokenUser);
-
     // Verificar que el usuario sea el propietario
-    if (!idUser || Number(team.userId) !== Number(idUser.userId)) {
+    if (Number(team.userId) !== userId) {
       return [{
         data: null,
         message: 'Usuario no es dueño del team',
@@ -219,7 +214,7 @@ export class TeamsResolver {
     }
 
     const teamJson = await this.getTeamJson(
-      team.urlPaste.trim() + '/json'
+      pasteJsonUrl(team.urlPaste)
     );
 
     data = await this.getDetailTeam(teamJson, team);
@@ -235,23 +230,21 @@ export class TeamsResolver {
     return salida;
   }
 
-  async getUserTeamSheet(id: number, token: string){
+  async getUserTeamSheet(id: number, userId: number){
     this.logger.log('(R) Getting user team: '+id, TeamsResolver.name);
 
     let salida = [], data = {}, dataUser = {};
 
     let team = await this.teamsService.findOneJoin(id);
 
-    const tokerUser = token.split(' ')[1];    
-    const idUser = await this.jwtTokenService.decodeToken(tokerUser);
-
-    if(team.userId == idUser.userId){
+    if (!team) return [{ message: 'Team not found', status: 'error', code: 404 }];
+    if(team.userId == userId){
       if(team){
-        const teamJson = await this.getTeamJson(team.urlPaste.trim()+'/json');
+        const teamJson = await this.getTeamJson(pasteJsonUrl(team.urlPaste));
 
         data = await this.getDetailTeam(teamJson, team);
 
-        let user = await this.usersResolver.getUserById(idUser.userId);
+        let user = await this.usersResolver.getUserById(userId);
         const { name, lastName, nickName } = user[0].data;
    
         dataUser = {
@@ -280,7 +273,7 @@ export class TeamsResolver {
         data: null,
         message: 'Usuario no es dueño del team',
         status: 'error',
-        code: 201
+        code: 403
       }];
     }
 
@@ -333,15 +326,10 @@ export class TeamsResolver {
   }
 
   async getTeamJson(urlPaste: string){
-    try {
-        const response = await lastValueFrom(this.httpService.get(urlPaste));
-        return response.data; // Devuelve los datos de la respuesta
-    } catch (error) {
-        throw new Error('Error al obtener los datos del equipo de Pokémon');
-    }
+    return fetchPasteJson(urlPaste);
   }
 
-  async editTeam(id: number, updateTeamDto: UpdateTeamDto): Promise<Object> {
+  async editTeam(id: number, updateTeamDto: UpdateTeamDto, userId: number): Promise<Object> {
     this.logger.log('(R) Edit team: '+id, TeamsResolver.name);
 
     let salida = [], data = {};
@@ -368,7 +356,7 @@ export class TeamsResolver {
 
       //console.log(updateTeamDto);
 
-      const team = await this.teamsService.update(id, updateTeamDto);
+      const team = await this.teamsService.update(id, updateTeamDto, userId);
 
       if(team.affected === 1){
         data = {
@@ -401,7 +389,7 @@ export class TeamsResolver {
     return salida;
   }
 
-  async getDetailTeam(teamJson: any, team: any, onlyImages = false) {
+  async getDetailTeam(teamJson: any, team: any, onlyImages = false, checkImageExists = (url: string) => this.imgValidatorService.checkImageExists(url)) {
 
     /* ===============================
       NORMALIZAR ENTRADA (ORDEN LIBRE)
@@ -502,12 +490,12 @@ export class TeamsResolver {
         let imgName = species.trim().toLowerCase();
         imgName = imgName.replace(/\(m\)|\(f\)/g, '').trim();
 
-        if (await this.imgValidatorService.checkImageExists(
+        if (await checkImageExists(
           `https://play.pokemonshowdown.com/sprites/gen5/${imgName}.png`
         )) {
           pokeImg = `https://play.pokemonshowdown.com/sprites/gen5/${imgName}.png`;
 
-        } else if (await this.imgValidatorService.checkImageExists(
+        } else if (await checkImageExists(
           `https://play.pokemonshowdown.com/sprites/dex/${imgName.replace('-', '')}.png`
         )) {
           pokeImg = `https://play.pokemonshowdown.com/sprites/dex/${imgName.replace('-', '')}.png`;
@@ -588,44 +576,77 @@ export class TeamsResolver {
 
   async actualizarPokes(){
     console.log('actualizando pokes');
-    let salida = [];
-    try {
-      let teams = await this.teamsService.getallTeamsUpdate();
-
-      //return teams;
-
-      for await (const team of teams) {
-        const teamJson = await this.getTeamJson(team.urlPaste.trim()+'/json');
-
-        let data = await this.getDetailTeam(teamJson, team, true);
-        //console.log('teamJson', teamJson);
-        //console.log(team.id);
-        //console.log(data[0]);
-        
-        const pokes = Array.from({ length: 6 }, (_, i) => data[i]?.pokeImg || null);
-
-        let aux = {
-          id: team.id,
-          poke1: pokes[0],
-          poke2: pokes[1],
-          poke3: pokes[2],
-          poke4: pokes[3],
-          poke5: pokes[4],
-          poke6: pokes[5],
-        };
-
-        await this.teamsService.updateTeamPokes(team.id, ...pokes);
-
-
-        salida.push(aux);
+    const teams = await this.teamsService.getallTeamsUpdate();
+    const checkImageExists = this.createImageExistenceChecker();
+    const results: Awaited<ReturnType<TeamsResolver['updateTeamImages']>>[] = new Array(teams.length);
+    let next = 0;
+    let failed = false;
+    let failure: unknown;
+    const worker = async () => {
+      while (!failed && next < teams.length) {
+        const index = next++;
+        try {
+          results[index] = await this.updateTeamImages(teams[index], checkImageExists, false);
+        } catch (error) {
+          if (!failed) failure = error;
+          failed = true;
+        }
       }
-      
-      return salida;
-      
-    } catch (error) {
-      throw new Error(error);
-      
-    }
+    };
+    await Promise.all(Array.from({ length: Math.min(3, teams.length) }, () => worker()));
+    if (failed) throw failure;
+    return results;
+  }
+
+  private createImageExistenceChecker(): (url: string) => Promise<boolean> {
+    const cache = new Map<string, Promise<boolean>>();
+    return (url: string): Promise<boolean> => {
+      let result = cache.get(url);
+      if (!result) {
+        result = this.imgValidatorService.checkImageExists(url);
+        cache.set(url, result);
+        result.then(exists => { if (!exists) cache.delete(url); }, () => cache.delete(url));
+      }
+      return result;
+    };
+  }
+
+  async updateImportedTeamImages(teams: Teams[]): Promise<{ updated: number; failedTeamIds: number[] }> {
+    const checkImageExists = this.createImageExistenceChecker();
+    const failedTeamIds: number[] = [];
+    let updated = 0;
+    let next = 0;
+    const worker = async () => {
+      while (next < teams.length) {
+        const team = teams[next++];
+        try {
+          await this.updateTeamImages(team, checkImageExists);
+          updated++;
+        } catch (error) {
+          failedTeamIds.push(team.id);
+          this.logger.error(`No se pudieron actualizar las imágenes del equipo ${team.id}`, TeamsResolver.name, error?.stack);
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(3, teams.length) }, () => worker()));
+    return { updated, failedTeamIds };
+  }
+
+  private async updateTeamImages(team: Teams, checkImageExists?: (url: string) => Promise<boolean>, requireImage = !!checkImageExists) {
+    const teamJson = await this.getTeamJson(pasteJsonUrl(team.urlPaste));
+    const data = await this.getDetailTeam(teamJson, team, true, checkImageExists);
+    const pokes = Array.from({ length: 6 }, (_, i) => data[i]?.pokeImg || null);
+    if (requireImage && !pokes.some(Boolean)) throw new Error('No se encontraron imágenes para el equipo');
+    await this.teamsService.updateTeamPokes(team.id, ...pokes);
+    return {
+      id: team.id,
+      poke1: pokes[0],
+      poke2: pokes[1],
+      poke3: pokes[2],
+      poke4: pokes[3],
+      poke5: pokes[4],
+      poke6: pokes[5],
+    };
   }
 
 }

@@ -1,10 +1,12 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, Res, Headers } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, Res, Headers, Req, UseGuards, SetMetadata, ForbiddenException, ValidationPipe, Query } from '@nestjs/common';
 import { Response } from 'express';
 import { PokemonService } from './pokemon.service';
-import { CreatePokemonDto } from './dto/create-pokemon.dto';
+import { CreatePokemonInputDto } from './dto/create-pokemon-input.dto';
 import { UpdatePokemonDto } from './dto/update-pokemon.dto';
 import { MyLoggerService } from '../common/logger/myLogger.service';
 import { PokemonResolver } from './pokemon.resolver';
+import { PokemonAccessGuard, POKEMON_ACCESS } from './pokemon-access.guard';
+import { PublicListQueryDto } from '../common/dto/public-list-query.dto';
 
 @Controller('pokemon')
 export class PokemonController {
@@ -15,7 +17,9 @@ export class PokemonController {
   ) {}
 
   @Post()
-  async create(@Body() createPokemonDto: CreatePokemonDto, @Res() res: Response) {
+  @UseGuards(PokemonAccessGuard)
+  @SetMetadata(POKEMON_ACCESS, 'create')
+  async create(@Body(new ValidationPipe({ transform: true, whitelist: true })) createPokemonDto: CreatePokemonInputDto, @Res() res: Response) {
     this.logger.log('(C) Creating pokemon: ', PokemonController.name);
     const salida = await this.pokemonResolver.create(createPokemonDto);
 
@@ -27,9 +31,9 @@ export class PokemonController {
   }
 
   @Get()
-  async findAll(@Res() res: Response) {
+  async findAll(@Res() res: Response, @Query(new ValidationPipe({ transform: true })) query: PublicListQueryDto) {
     this.logger.log('(C) Getting all pokemons: ', PokemonController.name);
-    const salida = await this.pokemonResolver.getAll();
+    const salida = await this.pokemonResolver.getAll(query);
     return res.status(salida[0].code).json(salida[0]);
   }
 
@@ -48,13 +52,17 @@ export class PokemonController {
   }
 
   @Get('poke-user/:id')
-  async getPokeByUser(@Res() res: Response, @Param('id') id: string, @Headers('authorization') token: string) {
+  @UseGuards(PokemonAccessGuard)
+  @SetMetadata(POKEMON_ACCESS, 'pokemon')
+  async getPokeByUser(@Res() res: Response, @Param('id') id: string, @Req() req: any) {
     this.logger.log('(C) Getting pokemon user: ', PokemonController.name);
-    const salida = await this.pokemonResolver.pokemonByUser(+id, token);
+    const salida = await this.pokemonResolver.pokemonByUser(+id, req.user.userId);
     return res.status(salida[0].code).json(salida[0]);
   }
 
   @Get('pokes-user/:id')
+  @UseGuards(PokemonAccessGuard)
+  @SetMetadata(POKEMON_ACCESS, 'user')
   async getPokesUser(@Res() res: Response, @Param('id') id: string) {
     this.logger.log('(C) Getting all pokemons by user: ', PokemonController.name);
     const salida = await this.pokemonResolver.pokemonsByUser(+id);
@@ -62,15 +70,20 @@ export class PokemonController {
   }
 
   @Post('edit/:id')
-  async update(@Param('id') id: string, @Body() updatePokemonDto: UpdatePokemonDto, @Res() res: Response) {
+  @UseGuards(PokemonAccessGuard)
+  @SetMetadata(POKEMON_ACCESS, 'pokemon')
+  async update(@Param('id') id: string, @Body(new ValidationPipe({ transform: true, whitelist: true })) updatePokemonDto: UpdatePokemonDto, @Res() res: Response, @Req() req: any) {
     this.logger.log('(C) Updating pokemon: '+id, PokemonController.name);
-    const salida = await this.pokemonResolver.editPokemon(+id, updatePokemonDto);
+    if (updatePokemonDto.userId !== undefined && Number(updatePokemonDto.userId) !== req.user.userId) throw new ForbiddenException('No se puede cambiar el propietario');
+    const salida = await this.pokemonResolver.editPokemon(+id, updatePokemonDto, req.user.userId);
     return res.status(salida[0].code).json(salida[0].data);
   }
 
 
   
   @Delete(':id')
+  @UseGuards(PokemonAccessGuard)
+  @SetMetadata(POKEMON_ACCESS, 'pokemon')
   remove(@Param('id') id: string) {
     return this.pokemonService.remove(+id);
   }

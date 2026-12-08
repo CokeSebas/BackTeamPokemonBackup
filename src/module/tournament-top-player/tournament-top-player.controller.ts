@@ -5,7 +5,11 @@ import {
   Body,
   Param,
   ParseIntPipe,
+  UseGuards,
+  SetMetadata,
+  ValidationPipe,
 } from '@nestjs/common';
+import { TournamentAccessGuard, TOURNAMENT_ID_SOURCE } from '../tournaments/tournament-access.guard';
 import { TournamentTopPlayerService } from './tournament-top-player.service';
 import { CreateTournamentTopPlayerDto } from './dto/create-tournament-top-player.dto';
 import { TournamentTopPlayer } from '../../db/entities/tournament-top-player.entity';
@@ -19,8 +23,10 @@ export class TournamentTopPlayerController {
 
 
   @Post('bulk')
+  @UseGuards(TournamentAccessGuard)
+  @SetMetadata(TOURNAMENT_ID_SOURCE, 'body')
   createTop(
-    @Body() dto: CreateTournamentTopDto,
+    @Body(new ValidationPipe({ transform: true })) dto: CreateTournamentTopDto,
   ) {
     return this.topPlayerService.createTop(dto);
   }
@@ -30,8 +36,10 @@ export class TournamentTopPlayerController {
   // Registrar jugador Top
   // ===============================
   @Post()
+  @UseGuards(TournamentAccessGuard)
+  @SetMetadata(TOURNAMENT_ID_SOURCE, 'body')
   async create(
-    @Body() dto: CreateTournamentTopPlayerDto,
+    @Body(new ValidationPipe({ transform: true })) dto: CreateTournamentTopPlayerDto,
   ): Promise<TournamentTopPlayer> {
     return this.topPlayerService.create(dto);
   }

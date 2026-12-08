@@ -16,6 +16,27 @@
 
 <hr>
 
+<h2>Configuración del backend</h2>
+
+<p>Instala las dependencias con <code>npm ci</code>, configura las variables de entorno y ejecuta <code>npm run start:dev</code>. La API usa el prefijo <code>/api</code> y escucha en <code>PORT</code> (por defecto, 3000).</p>
+
+<ul>
+  <li><code>DB_HOST</code>, <code>DB_PORT</code>, <code>DB_USERNAME</code>, <code>DB_PASSWORD</code> y <code>DB_NAME</code>: conexión PostgreSQL existente. La sincronización automática del esquema está desactivada.</li>
+  <li><code>API_KEY</code>: clave compartida enviada en el encabezado <code>x-api-key</code> a las rutas protegidas por el guard global.</li>
+  <li><code>EMAIL_USER</code>, <code>EMAIL_PASS</code> y <code>FRONTEND_URL</code>: configuración necesaria para el envío de correos y enlaces de la aplicación.</li>
+  <li><code>LOG_ACTIVE</code>: controla el logger propio; es opcional.</li>
+</ul>
+
+<p>Los archivos HTML de clasificaciones, rondas y resultados admiten hasta 1 MiB. Ejecuta <code>npm test -- --runInBand</code> para las pruebas unitarias y <code>npm run test:e2e -- --runInBand</code> para las pruebas HTTP con servicios simulados.</p>
+
+<p>Configura <code>JWT_SECRET</code> en el entorno con un secreto largo y aleatorio. La aplicación requiere esta variable para iniciar. Los tokens de sesión y verificación caducan a las 24 horas; los de recuperación de contraseña, a la hora.</p>
+
+<p>Las descargas de equipos aceptan únicamente enlaces HTTPS de <code>pokepast.es</code>. La sincronización de hojas admite <code>docs.google.com</code>, <code>drive.google.com</code> y destinos de descarga de Google autorizados. Cada redirección se valida y se rechazan las direcciones locales o privadas. Las descargas tienen un límite de 10 segundos por solicitud y un tamaño máximo de 1 MiB para Poképaste y 5 MiB para hojas.</p>
+
+<p>Para las operaciones administrativas de carga masiva, configura <code>BULK_OPERATION_TOKEN</code> con un secreto largo, aleatorio y diferente de <code>JWT_SECRET</code> y <code>API_KEY</code>. Las solicitudes a <code>POST /api/sheet/sync-sheet</code>, <code>POST /api/paste-pokes/import</code> y <code>GET /api/teams/teams/actualizarPokes</code> deben enviarlo en el encabezado <code>x-bulk-operation-token</code>, además de la API key habitual. Si no se configura, estas operaciones quedan deshabilitadas. Mantén el token en un entorno privado y no lo incluyas en código de frontend público.</p>
+
+<p>Al cambiar el secreto JWT se invalidan los tokens y enlaces anteriores: los usuarios deberán volver a iniciar sesión o solicitar un nuevo enlace.</p>
+
 <h2>📋 Descripción</h2>
 
 <p>

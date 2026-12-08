@@ -1,14 +1,16 @@
-import { IsString, IsArray, ArrayMinSize, ArrayMaxSize } from 'class-validator';
+import { IsString, IsArray, ArrayMinSize, IsNotEmpty } from 'class-validator';
 
 export class CreateTournamentTopPlayerInputDto {
   @IsString()
+  @IsNotEmpty()
   name: string;
 
   @IsString()
   lastName: string;
 
   @IsArray()
-  @ArrayMinSize(6)
-  @ArrayMaxSize(6)
+  @ArrayMinSize(1)
+  @IsString({ each: true })
+  @IsNotEmpty({ each: true })
   pokemons: string[]; // nombres
 }

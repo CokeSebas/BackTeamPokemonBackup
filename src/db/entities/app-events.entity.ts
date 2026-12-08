@@ -21,7 +21,7 @@ export class AppEvent {
   @JoinColumn({ name: 'user_id' })
   user: User | null;
 
-  @Column({ name: 'event_type', type: 'varchar', length: 100 })
+  @Column({ name: 'event_type', type: 'varchar', length: 255 })
   eventType: string;
 
   @Column({
@@ -35,7 +35,7 @@ export class AppEvent {
   @Column({
     name: 'action_type',
     type: 'varchar',
-    length: 50,
+    length: 255,
     nullable: true,
   })
   actionType: string | null;
@@ -43,14 +43,15 @@ export class AppEvent {
   @Column({
     name: 'language',
     type: 'varchar',
-    length: 20,
+    length: 255,
     nullable: true,
   })
   language: string | null;
 
   @Column({
     name: 'user_agent',
-    type: 'text',
+    type: 'varchar',
+    length: 255,
     nullable: true,
   })
   userAgent: string | null;

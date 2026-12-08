@@ -1,11 +1,12 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { CreatePokemonDto } from './dto/create-pokemon.dto';
-import { UpdatePokemonDto } from './dto/update-pokemon.dto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Pokemon } from '../../db/entities/pokemon.entity';
 import { Repository } from 'typeorm';
 import { MyLoggerService } from '../common/logger/myLogger.service';
 import { SubFormat } from '../../db/entities/subFormat.entity';
+import { PublicListQueryDto } from '../common/dto/public-list-query.dto';
+import { normalizedSql, searchPattern } from '../common/public-list-search';
 
 @Injectable()
 export class PokemonService {
@@ -52,6 +53,23 @@ export class PokemonService {
       .getMany();                               // Devuelve los resultados
   }
 
+  async findPublicPage(options: PublicListQueryDto) {
+    const page = options.page ?? 1;
+    const limit = options.limit ?? 10;
+    const query = this.pokemonRepository.createQueryBuilder('p')
+      .innerJoinAndSelect('p.subFormat', 's')
+      .where('p.is_public = :isPublic', { isPublic: true });
+    if (options.subFormatId !== undefined) {
+      query.andWhere('s.id = :subFormatId', { subFormatId: options.subFormatId });
+    }
+    if (options.search?.trim()) {
+      query.andWhere(`${normalizedSql('p.name')} LIKE :search`, { search: searchPattern(options.search) });
+    }
+    const [items, total] = await query.orderBy('p.id', 'DESC')
+      .skip((page - 1) * limit).take(limit).getManyAndCount();
+    return { items, total, page, limit, totalPages: Math.ceil(total / limit) };
+  }
+
   async findAllPokesHomeJoin(){
     this.logger.log('(S) Fetching all pokemons: ', PokemonService.name);
     return this.pokemonRepository
@@ -59,6 +77,7 @@ export class PokemonService {
       .innerJoinAndSelect('p.subFormat', 's')
       .where('p.isPublic = :isPublic', { isPublic: true })
       .orderBy('p.id', 'DESC')
+      .limit(9)
       .getMany();
   }
 
@@ -72,13 +91,14 @@ export class PokemonService {
     return this.pokemonRepository.findOne({ where: { id } });
   }
 
-  async findOneJoin(id: number) {
+  async findOneJoin(id: number, onlyPublic = false) {
     this.logger.log('(S) Fetching pokemon by id: '+id, PokemonService.name);
-    return this.pokemonRepository
+    const query = this.pokemonRepository
       .createQueryBuilder('p')                  // Alias 'p' para la tabla pokemon
       .innerJoinAndSelect('p.subFormat', 's')   // INNER JOIN con la tabla subformats
-      .where('p.id = :id', { id })           // Condición para el id
-      .getOne();                              // Devuelve el primer resultado
+      .where('p.id = :id', { id });
+    if (onlyPublic) query.andWhere('p.is_public = :isPublic', { isPublic: true });
+    return query.getOne();
   }
 
   async findPokesByUser(userId: number) {
@@ -96,9 +116,10 @@ export class PokemonService {
       .getMany();                              // Devuelve el primer resultado
   }
 
-  async update(id: number, updatePokemonDto: UpdatePokemonDto) {
+  async update(id: number, updatePokemonDto: Partial<Pokemon>, userId: number) {
     this.logger.log('(S) Updating pokemon: '+id, PokemonService.name);
-    return this.pokemonRepository.update(id, updatePokemonDto);
+    const { userId: ignoredOwner, ...updates } = updatePokemonDto;
+    return this.pokemonRepository.update({ id, userId }, updates);
   }
 
   remove(id: number) {

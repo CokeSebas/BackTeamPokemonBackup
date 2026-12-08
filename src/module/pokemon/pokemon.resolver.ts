@@ -1,10 +1,11 @@
-import { Injectable } from "@nestjs/common";
+import { BadRequestException, Injectable } from "@nestjs/common";
 import { PokemonService } from "./pokemon.service";
 import { MyLoggerService } from "../common/logger/myLogger.service";
-import { CreatePokemonDto } from "./dto/create-pokemon.dto";
+import { CreatePokemonInputDto } from "./dto/create-pokemon-input.dto";
 import { UpdatePokemonDto } from "./dto/update-pokemon.dto";
 import { ImageValidatorService } from "../common/img-validator/img-validator.service";
 import { JwtTokenService } from "../common/jwt-token/jwt-token.service";
+import { PublicListQueryDto } from '../common/dto/public-list-query.dto';
 
 @Injectable()
 export class PokemonResolver {
@@ -18,14 +19,14 @@ export class PokemonResolver {
      private readonly jwtTokenService: JwtTokenService
   ) {}
 
-  async create(createPokemonDto: CreatePokemonDto): Promise<Object> {
+  async create(createPokemonDto: CreatePokemonInputDto): Promise<Object> {
     this.logger.log('(R) Creating pokemon: ', PokemonResolver.name);
 
     let salida = [];
 
     const pokemonSave = await this.preparePokemon(createPokemonDto);
     
-    const pokemon = this.pokemonService.create(pokemonSave);
+    const pokemon = await this.pokemonService.create(pokemonSave);
 
     if (pokemon) {
       salida = [{
@@ -44,9 +45,11 @@ export class PokemonResolver {
     return salida;
   }
 
-  async getAll() {
+  async getAll(query: PublicListQueryDto = {}) {
     this.logger.log('(R) Getting all pokemons: ', PokemonResolver.name);
-    let pokemons = await this.pokemonService.findAllJoin();
+    const paginated = [query.page, query.limit, query.search, query.subFormatId].some(value => value !== undefined);
+    const result = paginated ? await this.pokemonService.findPublicPage(query) : null;
+    let pokemons = result ? result.items : await this.pokemonService.findAllJoin();
     let salida = [], data = [];
 
     for await (const element of pokemons) {
@@ -114,7 +117,8 @@ export class PokemonResolver {
       message: 'Pokemons obtained correctly',
       status: 'success',
       code: 200,
-      data: data
+      data: data,
+      ...(result && { pagination: { page: result.page, limit: result.limit, total: result.total, totalPages: result.totalPages } })
     }];
 
     return salida;
@@ -158,7 +162,7 @@ export class PokemonResolver {
 
   async getPokemonById(id: number) {
     this.logger.log('(R) Getting pokemon: ', PokemonResolver.name);
-    let pokemon = await this.pokemonService.findOneJoin(id);
+    let pokemon = await this.pokemonService.findOneJoin(id, true);
     let salida = [], data = [];
 
     if (pokemon) {
@@ -237,16 +241,13 @@ export class PokemonResolver {
     return salida;
   }
 
-  async pokemonByUser(id: number, token: string) {
+  async pokemonByUser(id: number, userId: number) {
     this.logger.log('(R) Pokemon by user: ', PokemonResolver.name);
 
     let pokemon = await this.pokemonService.findOneJoin(id);
     let salida = [], data = [];
 
-    const tokerUser = token.split(' ')[1];    
-    const idUser = await this.jwtTokenService.decodeToken(tokerUser);
-
-    if(pokemon.userId == idUser.userId){
+    if(pokemon && pokemon.userId == userId){
       if (pokemon) {
   
         const evs = pokemon.evsHp +' HP / ' + pokemon.evsAtk + ' Atk / ' + pokemon.evsDef + ' Def / ' + pokemon.evsSpa+ ' SpA / ' + pokemon.evsSpd+ ' SpD / ' + pokemon.evsSpe+ ' Spe';
@@ -332,7 +333,7 @@ export class PokemonResolver {
     return salida;
   }
 
-  async editPokemon(id: number, updatePokemonDto: UpdatePokemonDto) {
+  async editPokemon(id: number, updatePokemonDto: UpdatePokemonDto, userId: number) {
     this.logger.log('(R) Edit pokemon: '+id, PokemonResolver.name);
     
     let salida = [], data = {};
@@ -343,7 +344,7 @@ export class PokemonResolver {
 
       const pokemonSave = await this.preparePokemon(updatePokemonDto);
 
-      const pokemon = await this.pokemonService.update(id, pokemonSave);
+      const pokemon = await this.pokemonService.update(id, pokemonSave, userId);
 
       if(pokemon.affected == 1){
         data = {
@@ -464,31 +465,29 @@ export class PokemonResolver {
     const inputText = this.cleanedInput(createPokemonDto.pasteSd);
     
     // Separar por líneas utilizando split()
-    let lines = inputText.split(/\r?\n/);
-    lines = lines.filter(line => !line.includes('Level'));
-    lines = lines.filter(line => !line.includes('Shiny:'));
- 
-    let ivs = '', move1 = '', move2 = '', move3 = '', move4 = '';
+    const lines = inputText.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+      .filter(line => !line.startsWith('Level:') && !line.startsWith('Shiny:'));
+    const field = (label: string) => lines.find(line => line.startsWith(`${label}:`))?.slice(label.length + 1).trim();
+    const ability = field('Ability');
+    const teraType = field('Tera Type') ?? '';
+    const evs = field('EVs') ?? field('SPs');
+    const ivs = field('IVs') ?? '';
+    const natureLine = lines.find(line => /^\S+\s+Nature$/.test(line));
+    const moves = lines.filter(line => /^-\s+\S/.test(line)).map(line => line.replace(/^-\s+/, '').trim());
+    if (
+      !lines[0]?.includes(' @ ') ||
+      !lines[0].split(' @ ')[0]?.trim() ||
+      !lines[0].split(' @ ')[1]?.trim() ||
+      !ability || !evs || !natureLine || moves.length !== 4
+    ) {
+      throw new BadRequestException('El texto de Pokémon Showdown está incompleto o tiene un formato no compatible');
+    }
 
     const nameAndItem = lines[0];
     const name = nameAndItem.split(' @ ')[0];
     const item = nameAndItem.split(' @ ')[1];
-    const ability = lines[1].split(':')[1];
-    const teraType = lines[2].split(':')[1];
-    const evs = lines[3].split(':')[1];
-    const nature = lines[4].split(' ')[0];
-    if(lines[5].includes('IVs')) {
-      ivs = lines[5].split(':')[1];
-      move1 = lines[6].replace('- ', '');
-      move2 = lines[7].replace('- ', '');
-      move3 = lines[8].replace('- ', '');
-      move4 = lines[9].replace('- ', '');
-    }else{
-      move1 = lines[5].replace('- ', '');
-      move2 = lines[6].replace('- ', '');
-      move3 = lines[7].replace('- ', '');
-      move4 = lines[8].replace('- ', '');
-    }
+    const nature = natureLine.split(/\s+/)[0];
+    const [move1, move2, move3, move4] = moves;
 
     // Expresión regular para capturar los pares "valor tipo"
     const regex = /(\d+)\s+(\w+)/g;

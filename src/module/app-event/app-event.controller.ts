@@ -1,5 +1,6 @@
-import { Body, Controller, Post } from '@nestjs/common';
+import { Body, Controller, Post, ValidationPipe } from '@nestjs/common';
 import { AppEventService } from './app-event.service';
+import { CreateAppEventDto } from './dto/create-app-event.dto';
 
 @Controller('app-events')
 export class AppEventController {
@@ -8,14 +9,7 @@ export class AppEventController {
   ) {}
 
   @Post()
-  async createEvent(@Body() body: {
-    userId?: number | null;
-    eventType: string;
-    teamName?: string | null;
-    actionType?: string | null;
-    language?: string | null;
-    userAgent?: string | null;
-  }) {
+  async createEvent(@Body(new ValidationPipe({ transform: true })) body: CreateAppEventDto) {
     console.log('(C) Creating app event:');
     return await this.appEventService.createEvent({
       userId: body.userId ?? null,

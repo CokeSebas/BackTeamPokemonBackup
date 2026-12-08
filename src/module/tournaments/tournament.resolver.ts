@@ -10,14 +10,14 @@ export class TournamentResolver {
     private readonly logger: MyLoggerService
   ) {}
 
-  async create(createTournamentDto: CreateTournamentDto): Promise<any> {
+  async create(createTournamentDto: CreateTournamentDto, userId: number): Promise<any> {
     this.logger.log('(R) Creating tournament', TournamentResolver.name);
 
     let salida = [];
 
     this.logger.verbose('Creating tournament', TournamentResolver.name);
 
-    const torneo = await this.tournamentsService.create(createTournamentDto);
+    const torneo = await this.tournamentsService.create(createTournamentDto, userId);
 
     salida = [{
       message: 'Torneo creado correctamente',

@@ -85,11 +85,7 @@ export class TournamentRoundsService {
         /* ===============================
           🟡 BYE / PASE AUTOMÁTICO
         =============================== */
-        if (
-          tableText
-            .toLowerCase()
-            .includes('pase automático')
-        ) {
+        if (/^bye$/i.test(tableText) || /pase automático/i.test(tableText)) {
           pairings.push({
             tableNumber: null,
             playerName:

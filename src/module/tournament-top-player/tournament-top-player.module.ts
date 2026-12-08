@@ -12,9 +12,11 @@ import { Pokemon } from '../../db/entities/list-pokemons.entity';
 
 import { NotificationModule } from '../notification/notification.module';
 import { TournamentsModule } from '../tournaments/tournaments.module';
+import { TournamentAccessModule } from '../tournaments/tournament-access.module';
 
 @Module({
   imports: [
+    TournamentAccessModule,
     TypeOrmModule.forFeature([
       TournamentTopPlayer,
       TournamentTopPlayerPokemon,

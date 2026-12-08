@@ -1,4 +1,18 @@
-import { PartialType } from '@nestjs/mapped-types';
-import { CreatePokemonDto } from './create-pokemon.dto';
+import {
+  IsBoolean,
+  IsInt,
+  IsOptional,
+  IsString,
+  Matches,
+  Min,
+} from 'class-validator';
 
-export class UpdatePokemonDto extends PartialType(CreatePokemonDto) {}
+export class UpdatePokemonDto {
+  @IsString() @Matches(/\S/) pasteSd: string;
+  @IsOptional() @IsInt() @Min(1) userId?: number;
+  @IsOptional() @IsBoolean() isPublic?: boolean;
+  @IsOptional() @IsString() spreadUse?: string;
+  @IsOptional() @IsString() teamMates?: string;
+  @IsOptional() @IsString() calculosPrincipales?: string;
+  @IsOptional() @IsString() nickPoke?: string;
+}

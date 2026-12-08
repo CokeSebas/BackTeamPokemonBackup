@@ -7,6 +7,9 @@ import { UpdateUserDto } from "./dto/update-user.dto";
 import { JwtTokenService } from "../common/jwt-token/jwt-token.service";
 import { ChangePasswordDto } from "./dto/change-password.dto";
 import { MailService } from "../common/mail/mail.service";
+import { LoginUserDto } from './dto/login-user.dto';
+import { EmailRequestDto } from './dto/email-request.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 
 @Injectable()
 export class UsersResolver {
@@ -52,8 +55,6 @@ export class UsersResolver {
       // Crear un nuevo usuario
       const user = await this.usersService.create(createUserDto);
 
-      const token = await this.jwtTokenService.createToken('userId', user.id);
-
       // Genera un token de verificación
       const tokenMail = await this.jwtTokenService.createToken('email', email);
 
@@ -64,9 +65,7 @@ export class UsersResolver {
         message: 'Usuario creado correctamente',
         status: 'success',
         code: 200,
-        data: {
-          'token': token
-        }
+        data: { token: null }
       }];
     }
     return salida;
@@ -96,6 +95,9 @@ export class UsersResolver {
       });
     }
 
+    if (tokenData?.purpose || typeof tokenData?.email !== 'string' || !tokenData.email.trim()) {
+      throw new UnauthorizedException('El enlace de verificación no es válido.');
+    }
     const email = tokenData.email;
 
     const user = await this.usersService.findOneByEmail(email);
@@ -110,7 +112,20 @@ export class UsersResolver {
     const tokenId = await this.jwtTokenService.createToken('userId',user.id);
 
     const data = {
-      'user': user,
+      'user': {
+        id: user.id,
+        name: user.name,
+        lastName: user.lastName,
+        email: user.email,
+        provider: user.provider,
+        avatarUrl: user.avatarUrl,
+        createdAt: user.createdAt,
+        updatedAt: user.updatedAt,
+        isActive: user.isActive,
+        nickName: user.nickName,
+        isOrganizer: user.isOrganizer,
+        isAdmin: user.isAdmin,
+      },
       'name': user.name,
       'lastName': user.lastName,
       'email': user.email,
@@ -192,7 +207,6 @@ export class UsersResolver {
         'id': element.id,
         'name': element.name,
         'lastName': element.lastName,
-        'email': element.email,
         'avatarUrl': element.avatarUrl,
         'nickName': element.nickName,
         "isOrganizer": element.isOrganizer,
@@ -273,7 +287,8 @@ export class UsersResolver {
     const userExists = await this.usersService.findOne(id);
     
     if(userExists){
-      const user = await this.usersService.update(id, updateUserDto);
+      const { name, lastName, email, avatarUrl, nickName } = updateUserDto;
+      const user = await this.usersService.update(id, { name, lastName, email, avatarUrl, nickName });
       
       if(user.affected == 1){
         
@@ -357,7 +372,7 @@ export class UsersResolver {
     return salida;
   }
 
-  async loginUser(loginUserDto: CreateUserDto): Promise<Object> {
+  async loginUser(loginUserDto: LoginUserDto): Promise<Object> {
     this.logger.log('(R) Login user: ', UsersResolver.name);
 
     let salida = [], data = {};
@@ -447,10 +462,10 @@ export class UsersResolver {
     return salida;
   }
 
-  async forgotPassword(email : string): Promise<Object> {
+  async forgotPassword(email: EmailRequestDto): Promise<Object> {
     this.logger.log('(R) Forgot password: ', UsersResolver.name);
     // Genera un token de verificación
-    const tokenMail = await this.jwtTokenService.createToken('email', email['email']);
+    const tokenMail = await this.jwtTokenService.createPasswordResetToken(email['email']);
 
     // Enviar correo de verificación
     await this.mailService.sendResetPasswordEmail(email['email'], tokenMail);
@@ -465,13 +480,24 @@ export class UsersResolver {
   }
 
 
-  async resetPassword(resetPasswordDto: any): Promise<Object> {
+  async resetPassword(resetPasswordDto: ResetPasswordDto): Promise<Object> {
     this.logger.log('(R) Reset password: ', UsersResolver.name);
     const token = resetPasswordDto.token;
 
     const newPassword = resetPasswordDto.newPassword;
 
-    const decoded = await this.jwtTokenService.decodeToken(token);
+    if (typeof token !== 'string' || typeof newPassword !== 'string' || !newPassword.trim()) {
+      throw new BadRequestException('Token y contraseña son obligatorios');
+    }
+    let decoded: any;
+    try {
+      decoded = await this.jwtTokenService.validateToken(token);
+    } catch {
+      throw new UnauthorizedException('El enlace de recuperación no es válido o ha expirado');
+    }
+    if (decoded?.purpose !== 'password-reset' || typeof decoded.email !== 'string' || !decoded.email.trim()) {
+      throw new UnauthorizedException('El enlace de recuperación no es válido o ha expirado');
+    }
 
     const user = await this.usersService.findOneByEmail(decoded.email);
 

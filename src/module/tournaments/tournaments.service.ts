@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Tournaments } from '../../db/entities/tournaments.entity';
 import { Repository } from 'typeorm';
 import { MyLoggerService } from '../common/logger/myLogger.service';
+import { CreateTournamentDto } from './dto/create-tournament.dto';
 
 @Injectable()
 export class TournamentsService {
@@ -13,9 +14,10 @@ export class TournamentsService {
     private readonly logger: MyLoggerService
   ) { }
 
-  async create(createTournamentDto): Promise<Object> {
+  async create(createTournamentDto: CreateTournamentDto, userId: number): Promise<Object> {
     this.logger.log('(S) Creating tournament', TournamentsService.name);
-    const tournament = this.tournamentRepository.create(createTournamentDto);
+    const { nombre, tipo_torneo, fecha_torneo, formato_torneo } = createTournamentDto;
+    const tournament = this.tournamentRepository.create({ nombre, tipo_torneo, fecha_torneo, formato_torneo, userId });
     return this.tournamentRepository.save(tournament);
   }
 

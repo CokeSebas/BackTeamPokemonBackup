@@ -19,7 +19,8 @@ export class UsersService {
   async create(createUserDto: CreateUserDto): Promise<User> {
     this.logger.log('(S) Creating user: ', UsersService.name);
     // Crear un nuevo usuario
-    const user = this.userRepository.create(createUserDto);
+    const { name, lastName, email, passwordHash, avatarUrl, provider, nickName } = createUserDto;
+    const user = this.userRepository.create({ name, lastName, email, passwordHash, avatarUrl, provider, nickName, isActive: false, isOrganizer: false, isAdmin: false });
     return this.userRepository.save(user);  // Guardar el nuevo usuario en la base de datos
   }
 

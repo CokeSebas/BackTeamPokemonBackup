@@ -1,10 +1,13 @@
 // dto/parse-paste.dto.ts
-import { IsNumber, IsString } from 'class-validator';
+import { IsInt, IsNotEmpty, IsString, Matches, Min } from 'class-validator';
 
 export class ParsePasteDto {
   @IsString()
+  @IsNotEmpty()
+  @Matches(/\S/)
   url: string;
 
-  @IsNumber()
+  @IsInt()
+  @Min(1)
   subformat: number;
 }

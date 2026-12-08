@@ -59,30 +59,28 @@ export class TournamentRoundResultService {
           .text()
           .trim();
 
-        const section = Number(
-          $(cols[1]).text().trim(),
-        );
-
-        const wins = Number(
-          $(cols[2]).text().trim(),
-        );
-
-        const losses = Number(
-          $(cols[3]).text().trim(),
-        );
-
-        const draws = Number(
-          $(cols[4]).text().trim(),
-        );
-
         if (!playerName) return;
+
+        const sectionText = $(cols[1]).text().trim();
+        const section = sectionText === '' ? null : Number(sectionText);
+        const recordTexts = [2, 3, 4].map(index => $(cols[index]).text().trim());
+        const record = recordTexts.map(value => Number(value));
+        const isValidInteger = (text: string, value: number) =>
+          /^\d+$/.test(text) && Number.isSafeInteger(value) && value <= 2147483647;
+        if (
+          (section !== null && !isValidInteger(sectionText, section)) ||
+          recordTexts.some((value, index) => !isValidInteger(value, record[index]))
+        ) {
+          throw new BadRequestException(
+            'El archivo contiene resultados numéricos inválidos o no corresponde a un reporte de resultados',
+          );
+        }
+        const [wins, losses, draws] = record;
 
         results.push({
           roundId: round.id,
           playerName,
-          section: isNaN(section)
-            ? null
-            : section,
+          section,
           wins,
           losses,
           draws,
