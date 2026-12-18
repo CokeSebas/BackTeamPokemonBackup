@@ -9,14 +9,18 @@ import { UsersResolver } from './users.resolver';
 import { CommonModule } from '../common/common.module';
 import { MailService } from '../common/mail/mail.service';
 import { UserAccessGuard } from '../common/jwt-token/user-access.guard';
+import { ConfigModule } from '@nestjs/config';
+import { AuthController } from '../../auth/auth.controller';
+import { GoogleAuthService } from '../../auth/google-auth.service';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([User]),  // Registra la entidad User como un repositorio
     CommonModule,
+    ConfigModule,
   ],
-  controllers: [UsersController],
-  providers: [UsersService, MyLoggerService, PasswordEncriptService, UsersResolver, MailService, UserAccessGuard],
+  controllers: [UsersController, AuthController],
+  providers: [UsersService, MyLoggerService, PasswordEncriptService, UsersResolver, MailService, UserAccessGuard, GoogleAuthService],
   exports: [UsersResolver, CommonModule],
 })
 export class UsersModule {}

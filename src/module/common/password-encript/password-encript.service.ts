@@ -18,10 +18,11 @@ export class PasswordEncriptService {
     return hashedPassword;
   }
 
-  async comparePassword(password: string, hashedPassword: string): Promise<boolean> {
+  async comparePassword(password: string, hashedPassword: string | null): Promise<boolean> {
 
     this.logger.log('(S) Comparando password', PasswordEncriptService.name);
     
+    if (!hashedPassword) return false;
     return await bcrypt.compare(password, hashedPassword);
   }
 }

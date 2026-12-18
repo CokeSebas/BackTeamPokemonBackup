@@ -1,6 +1,8 @@
 import { UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { JwtTokenService } from '../common/jwt-token/jwt-token.service';
+import { PasswordEncriptService } from '../common/password-encript/password-encript.service';
+import { MyLoggerService } from '../common/logger/myLogger.service';
 import { UsersResolver } from './users.resolver';
 
 describe('recuperación de contraseña', () => {
@@ -41,5 +43,17 @@ describe('recuperación de contraseña', () => {
     const token = await tokens.createPasswordResetToken('user@example.com');
     await expect(resolver.verifyEmail(token)).rejects.toBeInstanceOf(UnauthorizedException);
     expect(users.findOneByEmail).not.toHaveBeenCalled();
+  });
+
+  it('no habilita acceso local por correo para una cuenta de Google', async () => {
+    const email = 'user@example.com';
+    users.findOneByEmail.mockResolvedValue({ email, googleId: 'google-sub', passwordHash: null });
+    const reset = await tokens.createPasswordResetToken(email);
+    await expect(resolver.resetPassword({ token: reset, newPassword: 'new-password' }))
+      .rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(resolver.verifyEmail(jwt.sign({ email }))).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(users.updatePassword).not.toHaveBeenCalled();
+    await expect(new PasswordEncriptService(logger as unknown as MyLoggerService)
+      .comparePassword('local-password', null)).resolves.toBe(false);
   });
 });

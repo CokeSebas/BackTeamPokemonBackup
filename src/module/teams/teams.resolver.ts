@@ -11,6 +11,20 @@ import { Teams } from '../../db/entities/team.entity';
 import { fetchPasteJson, pasteJsonUrl } from '../common/external-url/external-url';
 import { PublicListQueryDto } from '../common/dto/public-list-query.dto';
 
+function splitPokemonBlocks(paste: string): string[] {
+  return paste.replace(/\r/g, '').trim().split(/\n\s*\n/).filter(Boolean);
+}
+
+function parsePokemonHeader(header: string) {
+  const separator = header.indexOf(' @ ');
+  return separator === -1
+    ? { nameSpecies: header.trim(), item: null }
+    : {
+        nameSpecies: header.slice(0, separator).trim(),
+        item: header.slice(separator + 3).trim() || null,
+      };
+}
+
 @Injectable()
 export class TeamsResolver {
 
@@ -54,100 +68,113 @@ export class TeamsResolver {
 
   async getAll(query: PublicListQueryDto = {}){
     this.logger.log('(R) Getting all teams: ', TeamsResolver.name);
-    //let teams = await this.teamsService.findAll();
     const paginated = [query.page, query.limit, query.search, query.subFormatId].some(value => value !== undefined);
     const result = paginated ? await this.teamsService.findPublicPage(query) : null;
-    let teams = result ? result.items : await this.teamsService.findAllJoin();
+    const teams = result ? result.items : await this.teamsService.findAllJoin();
+    const itemImages = await this.getListItemImages(teams);
 
-    let salida = [], datos = [];
-
-    teams.forEach((element, idx) => {
-
-      let aux = {
+    const datos = teams.map((element, idx) => ({
         'id': element.id,
         'team_name': element.teamName,
         'url_paste': element.urlPaste,
         'format_id': element.formatId,
-        //'desc_uso': element.descUso,
-        //'tournament_using': element.tournamentUsing,
-        //'mus_fav': element.musFav,
-        //'counters': element.counters,
-        //'damage_calcs': element.damageCalcs,
         'subFormatId': element.subformat.id,
         'subFormatName': element.subformat.subFormatName,
         'subFormatDesc': element.subformat.abrevSubFormat,
-        //'user_id': element.userId,
-        "poke1": element.poke1, 
-        "poke2": element.poke2, 
-        "poke3": element.poke3, 
-        "poke4": element.poke4, 
-        "poke5": element.poke5, 
-        "poke6": element.poke6, 
-      }
+        "poke1": element.poke1,
+        "poke2": element.poke2,
+        "poke3": element.poke3,
+        "poke4": element.poke4,
+        "poke5": element.poke5,
+        "poke6": element.poke6,
+        ...this.itemImageFields(itemImages[idx]),
+    }));
 
-      datos.push(aux);
-      idx++;
-
-    });
-
-    salida = [{
+    return [{
       message: 'Teams obtained correctly',
       status: 'success',
       code: 200,
       data: datos,
       ...(result && { pagination: { page: result.page, limit: result.limit, total: result.total, totalPages: result.totalPages } })
     }];
-
-    return salida;
   }
 
   async getTeamsHome(){
     this.logger.log('(R) Getting all teams home: ', TeamsResolver.name);
-    let teams = await this.teamsService.findAllHomeJoin();
+    const teams = await this.teamsService.findAllHomeJoin();
+    const itemImages = await this.getListItemImages(teams);
+    const datos = teams.map((element, idx) => ({
+        'id': element.id,
+        'team_name': element.teamName,
+        'url_paste': element.urlPaste,
+        'format_id': element.formatId,
+        'desc_uso': element.descUso,
+        'tournament_using': element.tournamentUsing,
+        'mus_fav': element.musFav,
+        'counters': element.counters,
+        'damage_calcs': element.damageCalcs,
+        'subFormatId': element.subformat.id,
+        'subFormatName': element.subformat.subFormatName,
+        'subFormatDesc': element.subformat.abrevSubFormat,
+        //'user_id': element.userId,
+        "poke1": element.poke1,
+        "poke2": element.poke2,
+        "poke3": element.poke3,
+        "poke4": element.poke4,
+        "poke5": element.poke5,
+        "poke6": element.poke6,
+        ...this.itemImageFields(itemImages[idx]),
+    }));
 
-    console.log(teams.length);
-
-    let salida = [], datos = [];
-
-    teams.forEach((element, idx) => {
-      if(idx <= 11){
-        let aux = {
-          'id': element.id,
-          'team_name': element.teamName,
-          'url_paste': element.urlPaste,
-          'format_id': element.formatId,
-          'desc_uso': element.descUso,
-          'tournament_using': element.tournamentUsing,
-          'mus_fav': element.musFav,
-          'counters': element.counters,
-          'damage_calcs': element.damageCalcs,
-          'subFormatId': element.subformat.id,
-          'subFormatName': element.subformat.subFormatName,
-          'subFormatDesc': element.subformat.abrevSubFormat,
-          //'user_id': element.userId,
-           "poke1": element.poke1, 
-          "poke2": element.poke2, 
-          "poke3": element.poke3, 
-          "poke4": element.poke4, 
-          "poke5": element.poke5, 
-          "poke6": element.poke6, 
-        }
-  
-        datos.push(aux);
-      }
-
-    });
-
-    salida = [{
+    return [{
       message: 'Teams obtained correctly',
       status: 'success',
       code: 200,
       data: datos
     }];
-
-    return salida;
   }
 
+  private async getListItemImages(teams: Teams[]) {
+    const signal = AbortSignal.timeout(1500);
+    const images: ((string | null)[] | undefined)[] = [];
+    let next = 0;
+    const worker = async () => {
+      while (!signal.aborted && next < teams.length) {
+        const index = next++;
+        images[index] = await this.getItemImages(teams[index].urlPaste, signal);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(12, teams.length) }, () => worker()));
+    return images;
+  }
+
+  private itemImageFields(items: (string | null)[] = []) {
+    return {
+      item1: items[0] ?? null,
+      item2: items[1] ?? null,
+      item3: items[2] ?? null,
+      item4: items[3] ?? null,
+      item5: items[4] ?? null,
+      item6: items[5] ?? null,
+    };
+  }
+
+  private async getItemImages(urlPaste: string, signal: AbortSignal): Promise<(string | null)[]> {
+    let paste: string;
+    try {
+      ({ paste } = await fetchPasteJson(pasteJsonUrl(urlPaste), signal));
+    } catch {
+      return [];
+    }
+
+    return splitPokemonBlocks(paste).slice(0, 6).map(block => {
+      const { item } = parsePokemonHeader(block.split('\n', 1)[0]);
+      const slug = item?.toLowerCase().replace(/['’]/g, '').replace(/\s+/g, '-');
+      return slug && /^[a-z0-9-]+$/.test(slug)
+        ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${slug}.png`
+        : null;
+    });
+  }
 
   async getTeamById(id: number) {
     this.logger.log( '(R) Getting team by id: ' + id, TeamsResolver.name );
@@ -282,13 +309,9 @@ export class TeamsResolver {
 
   async getTeamsByUser(id: number){
     this.logger.log('(R) Getting teams by user: '+id, TeamsResolver.name);
-    let teams = await this.teamsService.findTeamsByUserJoin(id);
-
-    let salida = [], datos = [];
-
-    teams.forEach((element, idx) => {
-
-      let aux = {
+    const teams = await this.teamsService.findTeamsByUserJoin(id);
+    const itemImages = await this.getListItemImages(teams);
+    const datos = teams.map((element, idx) => ({
         'id': element.id,
         'team_name': element.teamName,
         'url_paste': element.urlPaste,
@@ -307,22 +330,16 @@ export class TeamsResolver {
         "poke3": element.poke3, 
         "poke4": element.poke4, 
         "poke5": element.poke5, 
-        "poke6": element.poke6, 
-      }
+        "poke6": element.poke6,
+        ...this.itemImageFields(itemImages[idx]),
+    }));
 
-      datos.push(aux);
-      idx++;
-
-    });
-
-    salida = [{
+    return [{
       message: 'Teams obtained correctly',
       status: 'success',
       code: 200,
       data: datos
     }];
-
-    return salida;
   }
 
   async getTeamJson(urlPaste: string){
@@ -403,14 +420,7 @@ export class TeamsResolver {
       rawText = teamJson.paste;
     }
 
-    // Normalizar saltos de línea
-    rawText = rawText.replace(/\r/g, '');
-
-    // Separar por Pokémon cuando detecta "Nombre @ Item"
-    const pokemonBlocks = rawText
-      .split(/\n\s*\n/)
-      .map(block => block.trim())
-      .filter(block => block.length > 0);
+    const pokemonBlocks = splitPokemonBlocks(rawText);
 
     const pokemonArray = await Promise.all(
       pokemonBlocks.map(async (block) => {
@@ -426,14 +436,7 @@ export class TeamsResolver {
           NAME + ITEM
         =============================== */
 
-        let nameSpecies: string;
-        let item: string | null = null;
-
-        if (lines.length > 0 && lines[0].includes(' @ ')) {
-          [nameSpecies, item] = lines[0].split(' @ ');
-        } else {
-          nameSpecies = lines[0] || '';
-        }
+        const { nameSpecies, item } = parsePokemonHeader(lines[0] || '');
 
         // Eliminar género
         let cleanedName = nameSpecies

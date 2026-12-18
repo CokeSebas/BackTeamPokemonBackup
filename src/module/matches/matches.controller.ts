@@ -1,7 +1,6 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards, Req, SetMetadata, ValidationPipe } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, UseGuards, Req, SetMetadata, ValidationPipe } from '@nestjs/common';
 import { MatchesService } from './matches.service';
-//import { CreateMatchDto } from './dto/create-match.dto';
-//import { UpdateMatchDto } from './dto/update-match.dto';
+import { SaveMatchRunDto } from './dto/save-match-run.dto';
 import { CreateBulkMatchDto } from './dto/create-bulk-match.dto';
 import { TournamentDetailDto } from './dto/tournament-detail.dto';
 import { MatchOwnerGuard, MATCH_USER_SOURCE } from './match-owner.guard';
@@ -24,10 +23,31 @@ export class MatchesController {
     return this.matchesService.getUserTournamentStats(id);
   }
 
+  @Patch('run')
+  @UseGuards(MatchOwnerGuard)
+  saveRun(
+    @Body(new ValidationPipe({ transform: true })) dto: SaveMatchRunDto,
+    @Req() req: { user: { userId: number } },
+  ) {
+    return this.matchesService.saveRun({ ...dto, userId: req.user.userId });
+  }
+
+  @Post('run-detail')
+  @UseGuards(MatchOwnerGuard)
+  getRunDetail(
+    @Body(new ValidationPipe({ transform: true })) dto: TournamentDetailDto,
+    @Req() req: { user: { userId: number } },
+  ) {
+    return this.matchesService.getRunDetail(req.user.userId, dto.name);
+  }
+
   @Post('/tournament-detail')
   @UseGuards(MatchOwnerGuard)
-  getTournamentDetail(@Body(new ValidationPipe({ transform: true })) dto: TournamentDetailDto, @Req() req: any ) {
-    return this.matchesService.getTournamentDetail(req.user.userId, dto.name);
+  getTournamentDetail(
+    @Body(new ValidationPipe({ transform: true })) dto: TournamentDetailDto,
+    @Req() req: { user: { userId: number } },
+  ) {
+    return this.matchesService.getRunDetail(req.user.userId, dto.name);
   }
 
 }

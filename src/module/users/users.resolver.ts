@@ -101,6 +101,9 @@ export class UsersResolver {
     const email = tokenData.email;
 
     const user = await this.usersService.findOneByEmail(email);
+    if (user?.googleId && !user.passwordHash) {
+      throw new UnauthorizedException('Esta cuenta se verifica mediante Google');
+    }
     if (!user) {
       throw new Error('Usuario no encontrado');
     }
@@ -500,6 +503,9 @@ export class UsersResolver {
     }
 
     const user = await this.usersService.findOneByEmail(decoded.email);
+    if (user?.googleId && !user.passwordHash) {
+      throw new UnauthorizedException('Esta cuenta no utiliza contraseña local');
+    }
 
     let salida = [], data = {};
 

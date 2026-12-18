@@ -12,7 +12,8 @@ describe('autorización HTTP de partidas', () => {
   const jwt = new JwtService({ secret: 'test-secret' });
   const createBulk = jest.fn().mockResolvedValue({ saved: true });
   const getUserTournamentStats = jest.fn().mockResolvedValue([]);
-  const getTournamentDetail = jest.fn().mockResolvedValue([]);
+  const saveRun = jest.fn().mockResolvedValue({ saved: true });
+  const getRunDetail = jest.fn().mockResolvedValue({ team: [], matches: [] });
   const validMatch = {
     opponentName: 'Rival',
     result: 'win',
@@ -29,7 +30,7 @@ describe('autorización HTTP de partidas', () => {
         MatchOwnerGuard,
         {
           provide: MatchesService,
-          useValue: { createBulk, getUserTournamentStats, getTournamentDetail },
+          useValue: { createBulk, getUserTournamentStats, saveRun, getRunDetail },
         },
         {
           provide: JwtTokenService,
@@ -44,6 +45,38 @@ describe('autorización HTTP de partidas', () => {
   });
   beforeEach(() => jest.clearAllMocks());
   afterAll(async () => app.close());
+
+  it('permite guardar el equipo solo o junto a una ronda, únicamente al propietario', async () => {
+    const token = jwt.sign({ userId: 1 });
+    const payload = { userId: 1, tournamentName: 'Torneo', teamPokemonIds: [2, 1] };
+    const patchRun = () => request(app.getHttpServer())
+      .patch('/matches/run')
+      .set('Authorization', `Bearer ${token}`);
+
+    await patchRun().send({ ...payload, userId: 2 }).expect(403);
+    await patchRun().send({ ...payload, matches: [validMatch, validMatch] }).expect(400);
+    await patchRun().send({ ...payload, teamPokemonIds: null }).expect(400);
+    expect(saveRun).not.toHaveBeenCalled();
+
+    await patchRun().send(payload).expect(200);
+    await patchRun().send({ ...payload, matches: [validMatch] }).expect(200);
+    expect(saveRun).toHaveBeenNthCalledWith(1, expect.objectContaining(payload));
+    expect(saveRun).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      ...payload, matches: [validMatch],
+    }));
+  });
+
+  it('restringe el detalle de la run al propietario', async () => {
+    const token = jwt.sign({ userId: 1 });
+    const detail = () => request(app.getHttpServer())
+      .post('/matches/run-detail')
+      .set('Authorization', `Bearer ${token}`);
+
+    await detail().send({ userId: 2, name: 'Torneo' }).expect(403);
+    expect(getRunDetail).not.toHaveBeenCalled();
+    await detail().send({ userId: 1, name: 'Torneo' }).expect(201);
+    expect(getRunDetail).toHaveBeenCalledWith(1, 'Torneo');
+  });
 
   it('rechaza peticiones sin JWT o con firma inválida', async () => {
     await request(app.getHttpServer())
@@ -116,18 +149,25 @@ describe('autorización HTTP de partidas', () => {
       .set('Authorization', `Bearer ${token}`)
       .send({ userId: 2, name: 'Torneo' })
       .expect(403);
+    expect(getRunDetail).not.toHaveBeenCalled();
+    const tournamentDetail = {
+      tournamentName: 'Torneo',
+      team: [{ id: 25, name: 'Pikachu', image: null, slot: 1 }],
+      matches: [{ id: 1, ...validMatch }],
+    };
+    getRunDetail.mockResolvedValueOnce(tournamentDetail);
     await request(app.getHttpServer())
       .post('/matches/tournament-detail')
       .set('Authorization', `Bearer ${token}`)
       .send({ userId: 1, name: 'Torneo' })
-      .expect(201);
-    expect(getTournamentDetail).toHaveBeenCalledWith(1, 'Torneo');
-    getTournamentDetail.mockClear();
+      .expect(201, tournamentDetail);
+    expect(getRunDetail).toHaveBeenCalledWith(1, 'Torneo');
+    getRunDetail.mockClear();
     await request(app.getHttpServer())
       .post('/matches/tournament-detail')
       .set('Authorization', `Bearer ${token}`)
       .send({ userId: 1, name: '' })
       .expect(400);
-    expect(getTournamentDetail).not.toHaveBeenCalled();
+    expect(getRunDetail).not.toHaveBeenCalled();
   });
 });

@@ -56,7 +56,7 @@ const safeAgent = new https.Agent({
   },
 });
 
-export async function fetchExternalText(raw: unknown, service: ExternalService): Promise<string> {
+export async function fetchExternalText(raw: unknown, service: ExternalService, signal?: AbortSignal): Promise<string> {
   let url = validateExternalUrl(raw, service);
   for (let redirects = 0; redirects <= 3; redirects++) {
     let response;
@@ -66,6 +66,7 @@ export async function fetchExternalText(raw: unknown, service: ExternalService):
         proxy: false,
         maxRedirects: 0,
         timeout: 10000,
+        signal,
         maxContentLength: service === 'sheet' ? 5 * 1024 * 1024 : 1024 * 1024,
         responseType: 'text',
         transformResponse: [data => data],
@@ -88,8 +89,8 @@ export async function fetchExternalText(raw: unknown, service: ExternalService):
   throw new BadGatewayException('Demasiadas redirecciones');
 }
 
-export async function fetchPasteJson(raw: unknown): Promise<any> {
-  const body = await fetchExternalText(raw, 'paste');
+export async function fetchPasteJson(raw: unknown, signal?: AbortSignal): Promise<any> {
+  const body = await fetchExternalText(raw, 'paste', signal);
   let data: any;
   try { data = JSON.parse(body); }
   catch { throw new BadGatewayException('La respuesta de Poképast.es no es JSON válido'); }

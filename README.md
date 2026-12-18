@@ -18,6 +18,19 @@
 
 <h2>Configuración del backend</h2>
 
+<h3>Inicio de sesión con Google</h3>
+
+<p>Configura <code>GOOGLE_CLIENT_ID</code> y <code>GOOGLE_CLIENT_SECRET</code> solo en el backend. En Google Cloud registra como URI de redirección la misma URL configurada en <code>GOOGLE_CALLBACK_URL</code>:</p>
+
+<ul>
+  <li>Local: <code>PORT=4000</code>, <code>GOOGLE_CALLBACK_URL=http://localhost:4000/api/auth/google/callback</code> y <code>FRONTEND_URL=http://localhost:3000</code>.</li>
+  <li>Producción: <code>NODE_ENV=production</code>, <code>GOOGLE_CALLBACK_URL=https://backupteamsapis.ue.r.appspot.com/api/auth/google/callback</code> y <code>FRONTEND_URL=https://pokecircuit.com</code>.</li>
+</ul>
+
+<p>Inicia con una navegación a <code>GET /api/auth/google</code>. El backend redirige a la ruta <code>/auth/callback</code> del frontend, agregando <code>?error=google_auth_failed</code> si el flujo falla. Consulta <code>GET /api/auth/me</code> y cierra la sesión con <code>POST /api/auth/logout</code>, ambos con <code>credentials: 'include'</code>. Logout elimina la cookie del navegador; no revoca JWT emitidos previamente. No cambian los requisitos de API key de las rutas existentes.</p>
+
+<p>En producción el frontend y la API están en sitios distintos y la cookie usa <code>SameSite=None; Secure</code>. Si el navegador bloquea cookies de terceros, la consulta de sesión desde el frontend puede devolver 401 aun tras un callback exitoso.</p>
+
 <p>Instala las dependencias con <code>npm ci</code>, configura las variables de entorno y ejecuta <code>npm run start:dev</code>. La API usa el prefijo <code>/api</code> y escucha en <code>PORT</code> (por defecto, 3000).</p>
 
 <ul>

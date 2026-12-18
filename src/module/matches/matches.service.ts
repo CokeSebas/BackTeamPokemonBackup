@@ -3,11 +3,12 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, EntityManager, Repository } from 'typeorm';
 
 import { Match } from '../../db/entities/match.entity';
 import { MatchPokemon } from '../../db/entities/match-pokemon.entity';
 import { CreateBulkMatchDto } from './dto/create-bulk-match.dto';
+import { SaveMatchRunDto } from './dto/save-match-run.dto';
 @Injectable()
 export class MatchesService {
   constructor(
@@ -57,6 +58,79 @@ export class MatchesService {
     }
   }
 
+  async saveRun({ userId, tournamentName, teamPokemonIds, matches }: SaveMatchRunDto) {
+    if (teamPokemonIds === undefined && matches === undefined) {
+      throw new BadRequestException('Envía el equipo o al menos una ronda');
+    }
+
+    try {
+      await this.dataSource.transaction(async (manager) => {
+        if (teamPokemonIds !== undefined) {
+          // Serialize team replacements even when no slots exist yet.
+          await manager.query(
+            'SELECT pg_advisory_xact_lock($1::int, hashtext($2::text))',
+            [userId, tournamentName],
+          );
+          await manager.query(
+            'DELETE FROM match_run_team_pokemons WHERE user_id = $1 AND tournament_name = $2',
+            [userId, tournamentName],
+          );
+          await manager.query(
+            `INSERT INTO match_run_team_pokemons (user_id, tournament_name, pokemon_id, slot)
+             SELECT $1, $2, pokemon_id, slot
+             FROM unnest($3::int[]) WITH ORDINALITY AS team(pokemon_id, slot)`,
+            [userId, tournamentName, teamPokemonIds],
+          );
+        }
+
+        // Use a consistent lock order for overlapping batches.
+        const rounds = [...(matches ?? [])].sort((a, b) => a.round - b.round);
+        for (const round of rounds) {
+          const [{ id }] = await manager.query(
+            `INSERT INTO matches (user_id, tournament_name, round, opponent_name, result)
+             VALUES ($1, $2, $3, $4, $5)
+             ON CONFLICT (user_id, tournament_name, round) DO UPDATE
+             SET opponent_name = EXCLUDED.opponent_name, result = EXCLUDED.result
+             RETURNING id`,
+            [userId, tournamentName, round.round, round.opponentName, round.result],
+          ) as { id: number }[];
+          await manager.delete(MatchPokemon, { matchId: id });
+          await manager.insert(MatchPokemon, round.pokemons.map((pokemon, index) => ({
+            matchId: id,
+            pokemonId: pokemon.id,
+            pokemonName: pokemon.name,
+            slot: index + 1,
+          })));
+        }
+      });
+    } catch (error) {
+      if (error.code === '23503') {
+        throw new BadRequestException('La run contiene una referencia inexistente');
+      }
+      if (error.code === '22003') {
+        throw new BadRequestException('La run contiene un número fuera de rango');
+      }
+      throw error;
+    }
+
+    return { saved: true };
+  }
+
+  async getRunDetail(userId: number, tournamentName: string) {
+    return this.dataSource.transaction('REPEATABLE READ', async (manager) => {
+      const matches = await this.getTournamentDetail(userId, tournamentName, manager);
+      const team = await manager.query(
+        `SELECT p.id, p.name, p.image_url AS image, team.slot
+         FROM match_run_team_pokemons team
+         JOIN list_pokemons p ON p.id = team.pokemon_id
+         WHERE team.user_id = $1 AND team.tournament_name = $2
+         ORDER BY team.slot`,
+        [userId, tournamentName],
+      );
+      return { tournamentName, team, matches };
+    });
+  }
+
   async getUserTournamentStats(userId: number) {
     const result = await this.matchRepository
       .createQueryBuilder('m')
@@ -74,7 +148,8 @@ export class MatchesService {
       .addSelect('m.user_id', 'userId')
       .where('m.user_id = :userId', { userId })
       .groupBy('m.tournamentName, m.user_id')
-      .orderBy('COUNT(*)', 'DESC')
+      .orderBy('MIN(m.createdAt)', 'DESC', 'NULLS LAST')
+      .addOrderBy('m.tournamentName', 'ASC')
       .getRawMany();
 
     // 🔥 calcular winrate
@@ -94,8 +169,12 @@ export class MatchesService {
     });
   }
 
-  async getTournamentDetail(userId: number, tournamentName: string) {
-    const result = await this.dataSource.query(
+  async getTournamentDetail(
+    userId: number,
+    tournamentName: string,
+    manager: EntityManager = this.dataSource.manager,
+  ) {
+    const result = await manager.query(
       `
       SELECT 
         m.id,
