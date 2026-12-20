@@ -23,6 +23,6 @@ describe('registro y activación', () => {
     const verificationToken = mail.sendVerificationEmail.mock.calls[0][1];
     const verified: any = await resolver.verifyEmail(verificationToken);
     expect(user.isActive).toBe(true);
-    await expect(tokens.validateSessionToken(verified[0].data.token)).resolves.toEqual({ userId: user.id });
+    await expect(tokens.validateSessionToken(verified[0].data.token)).resolves.toEqual({ userId: user.id, isAdmin: false });
   });
 });

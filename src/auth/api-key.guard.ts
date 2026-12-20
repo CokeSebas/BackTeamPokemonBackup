@@ -1,9 +1,9 @@
+import { ApiUnauthorizedException, ApiError } from '../module/common/http/api-response';
 
 import {
   CanActivate,
   ExecutionContext,
   Injectable,
-  UnauthorizedException,
   InternalServerErrorException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -40,9 +40,7 @@ export class ApiKeyGuard implements CanActivate {
     }
 
     if (typeof apiKey !== 'string') {
-      throw new UnauthorizedException(
-        'API Key requerida',
-      );
+      throw new ApiUnauthorizedException('API Key requerida', ApiError.Key);
     }
 
     const provided = Buffer.from(apiKey);
@@ -52,9 +50,7 @@ export class ApiKeyGuard implements CanActivate {
       provided.length !== expected.length ||
       !timingSafeEqual(provided, expected)
     ) {
-      throw new UnauthorizedException(
-        'API Key inválida',
-      );
+      throw new ApiUnauthorizedException('API Key inválida', ApiError.Key);
     }
 
     return true;

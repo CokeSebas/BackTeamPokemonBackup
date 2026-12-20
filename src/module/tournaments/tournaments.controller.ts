@@ -1,3 +1,4 @@
+import { sendResolver } from '../common/http/api-response';
 import { Body, Controller, Get, Param, Post, Res, Req, SetMetadata, UseGuards, ValidationPipe } from '@nestjs/common';
 import { TournamentsService } from './tournaments.service';
 import { MyLoggerService } from '../common/logger/myLogger.service';
@@ -28,11 +29,7 @@ export class TournamentsController {
 
     const salida = await this.tournamentResolver.create(createTournamentDto, req.user.userId);
 
-    if(salida[0].status == 'success'){
-      return res.status(salida[0].code).json({salida});
-    }else{
-      return res.status(salida[0].code).json({salida});
-    }
+    return sendResolver(res, salida, 'wrapped');
   }
 
   @Get('torneos-user/:id')
@@ -50,7 +47,7 @@ export class TournamentsController {
       salida = await this.tournamentResolver.getTournamentsByUser(id);
     }
 
-    return res.status(salida[0].code).json(salida[0]);
+    return sendResolver(res, salida, 'item');
   }
 
 

@@ -17,7 +17,7 @@ describe('sesiones y activación de cuenta', () => {
   });
   it('acepta la misma sesión una vez activada la cuenta', async () => {
     users.findOne.mockResolvedValue({ id: 1, isActive: true });
-    await expect(service.validateSessionToken(jwt.sign({ userId: 1 }))).resolves.toEqual({ userId: 1 });
+    await expect(service.validateSessionToken(jwt.sign({ userId: 1 }))).resolves.toEqual({ userId: 1, isAdmin: false });
   });
   it('rechaza tokens de correo y recuperación como sesión', async () => {
     await expect(service.validateSessionToken(jwt.sign({ email: 'x@example.com' }))).rejects.toBeInstanceOf(UnauthorizedException);

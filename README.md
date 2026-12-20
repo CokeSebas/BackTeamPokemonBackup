@@ -97,3 +97,11 @@
   <strong>Train. Analyze. Compete. Improve.</strong><br>
   🏆 Bienvenido a PokeCircuit.
 </p>
+
+## Contrato HTTP v1
+
+Solicita `Accept: application/vnd.pokecircuit.v1+json, application/json` para obtener el contrato uniforme. Sin esa opci?n conservamos los formatos anteriores. Las respuestas var?an por `Accept`. Pueden desplegarse primero el backend y despu?s Vue; no se requiere una migraci?n de datos.
+
+- ?xito: `{ status: "success", code, message, data }`. El c?digo coincide con HTTP. Las listas paginadas incluyen `pagination`; las fichas mantienen `teamJson` y `dataUser` cuando correspondan.
+- Error: `{ status: "error", code, message, errorCode, data: null }`. Usa `errorCode` para tomar decisiones; `errors` puede contener detalles de validaci?n. No interpretar un 401 de credenciales o clave API como sesi?n vencida.
+- Los controladores nuevos deben devolver datos directamente y lanzar excepciones de Nest. El interceptor envuelve los datos; no devolver un segundo envoltorio. El adaptador de resolvers conserva los formatos previos de usuarios, equipos, Pok?mon y torneos. Las redirecciones, descargas y respuestas 204 no llevan envoltorio.

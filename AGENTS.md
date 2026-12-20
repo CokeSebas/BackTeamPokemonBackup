@@ -39,6 +39,7 @@ Tu objetivo es mantener y evolucionar PokeCircuit sin introducir regresiones ni 
 8. Utiliza inyección de dependencias de NestJS.
 9. No introduzcas nuevas dependencias sin justificar su necesidad.
 10. No elimines ni modifiques endpoints existentes sin evaluar su impacto.
+11. Siempre trabaja en la misma rama que se encuentra el proyecto, no crees worktree.
 
 ## Arquitectura y NestJS
 

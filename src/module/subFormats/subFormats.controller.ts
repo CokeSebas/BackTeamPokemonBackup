@@ -1,4 +1,6 @@
-import { Controller, Get } from '@nestjs/common';
+import { Body, Controller, Get, Post, UseGuards, ValidationPipe } from '@nestjs/common';
+import { AdminOnly, UserAccessGuard } from '../common/jwt-token/user-access.guard';
+import { CreateSubFormatDto } from './dto/create-subformat.dto';
 import { MyLoggerService } from '../common/logger/myLogger.service';
 import { SubFormatsService } from './subFormats.service';
 
@@ -8,6 +10,13 @@ export class SubFormatsController {
       private readonly subFormatsService: SubFormatsService,
       private readonly logger: MyLoggerService
   ){}
+
+  @Post()
+  @AdminOnly()
+  @UseGuards(UserAccessGuard)
+  create(@Body(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true })) body: CreateSubFormatDto) {
+    return this.subFormatsService.create(body);
+  }
 
   @Get()
   findAll() {

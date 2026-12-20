@@ -1,3 +1,4 @@
+import { sendResolver, success, wantsContract } from '../common/http/api-response';
 import { Controller, Get, Post, Body, Patch, Param, Delete, Res, Headers, UploadedFiles, UseInterceptors, UseGuards, SetMetadata, Req, ForbiddenException, ValidationPipe, Query } from '@nestjs/common';
 import { Response } from 'express';
 import { TeamsService } from './teams.service';
@@ -26,42 +27,38 @@ export class TeamsController {
     this.logger.log('(C) Creating team', TeamsController.name);
     const salida = await this.teamsResolver.create(createTeamDto);
 
-    if(salida[0].status == 'success'){
-      return res.status(salida[0].code).json(salida[0]);
-    }else{
-      return res.status(salida[0].code).json(salida[0]);
-    }
+    return sendResolver(res, salida, 'item');
   }
 
   @Get()
   async findAll(@Res() res: Response, @Query(new ValidationPipe({ transform: true })) query: PublicListQueryDto) {
     this.logger.log('(C) Getting all teams', TeamsController.name);
     const salida = await this.teamsResolver.getAll(query);
-     return res.status(salida[0].code).json(salida[0]);
+     return sendResolver(res, salida, 'item');
   }
 
   @Get('/teams-home')
   async getTeamsHome(@Res() res: Response) {
     this.logger.log('(C) Getting all teams', TeamsController.name);
     const salida = await this.teamsResolver.getTeamsHome();
-    return res.status(salida[0].code).json(salida[0]);
+    return sendResolver(res, salida, 'item');
   }
 
   @Get(':id')
-  async findOne(@Res() res: Response, @Param('id') id: string) {
+  async findOne(@Res() res: Response, @Param('id') id: string, @Query('view') view?: string) {
     this.logger.log('(C) Getting team by id: '+id, TeamsController.name);
-    const salida = await this.teamsResolver.getTeamById(+id);
-    return res.status(salida[0].code).json(salida[0]);
+    const salida = await this.teamsResolver.getTeamById(+id, view === 'detail');
+    return sendResolver(res, salida, 'item');
     //return this.teamsService.findOne(+id);
   }
 
   @Get('team-user/:id')
   @UseGuards(TeamAccessGuard)
   @SetMetadata(TEAM_ACCESS, 'team')
-  async getTeamByUser(@Res() res: Response, @Param('id') id: string, @Req() req: any) {
+  async getTeamByUser(@Res() res: Response, @Param('id') id: string, @Req() req: any, @Query('view') view?: string) {
     this.logger.log('(C) Getting user team by team id: '+id, TeamsController.name);
-    const salida = await this.teamsResolver.getUserTeam(+id, req.user.userId);
-    return res.status(salida[0].code).json(salida[0]);
+    const salida = await this.teamsResolver.getUserTeam(+id, req.user.userId, view === 'detail');
+    return sendResolver(res, salida, 'item');
   }
 
   @Get('teamsheet-user/:id')
@@ -70,7 +67,7 @@ export class TeamsController {
   async getTeamSheetByUser(@Res() res: Response, @Param('id') id: string, @Req() req: any) {
     this.logger.log('(C) getTeamSheetByUserby team id: '+id, TeamsController.name);
     const salida = await this.teamsResolver.getUserTeamSheet(+id, req.user.userId);
-    return res.status(salida[0].code).json(salida[0]);
+    return sendResolver(res, salida, 'item');
   }
 
   @Get('/teams-user/:id')
@@ -79,7 +76,7 @@ export class TeamsController {
   async getTeamsByUser(@Res() res: Response, @Param('id') id: string) {
     this.logger.log('(C) Getting teams by user: '+id, TeamsController.name);
     const salida = await this.teamsResolver.getTeamsByUser(+id);
-    return res.status(salida[0].code).json(salida[0]);
+    return sendResolver(res, salida, 'item');
   }
 
   @Post('/edit/:id')
@@ -89,7 +86,7 @@ export class TeamsController {
     this.logger.log('(C) Edit team: '+id, TeamsController.name);
     if (updateTeamDto.userId !== undefined && Number(updateTeamDto.userId) !== req.user.userId) throw new ForbiddenException('No se puede cambiar el propietario');
     const salida = await this.teamsResolver.editTeam(+id, updateTeamDto, req.user.userId);
-    return res.status(salida[0].code).json(salida[0].data);
+    return sendResolver(res, salida, 'data');
   }
   @Delete(':id')
   @UseGuards(TeamAccessGuard)
@@ -103,6 +100,7 @@ export class TeamsController {
   async getActualizarPokes(@Res() res: Response) {
     this.logger.log('(C) Actualizando pokes', TeamsController.name);
     const salida = await this.teamsResolver.actualizarPokes();
+    if (wantsContract(res.req)) return res.status(200).json(success(salida, 200));
     return res.status(200).json(salida);
   }
 

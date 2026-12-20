@@ -1,3 +1,4 @@
+import { sendResolver } from '../common/http/api-response';
 import { Controller, Get, Post, Body, Patch, Param, Delete, Res, Headers, Req, UseGuards, SetMetadata, ForbiddenException, ValidationPipe, Query } from '@nestjs/common';
 import { Response } from 'express';
 import { PokemonService } from './pokemon.service';
@@ -23,32 +24,28 @@ export class PokemonController {
     this.logger.log('(C) Creating pokemon: ', PokemonController.name);
     const salida = await this.pokemonResolver.create(createPokemonDto);
 
-    if(salida[0].status == 'success'){
-      return res.status(salida[0].code).json({salida});
-    }else{
-      return res.status(salida[0].code).json({salida});
-    }
+    return sendResolver(res, salida, 'wrapped');
   }
 
   @Get()
   async findAll(@Res() res: Response, @Query(new ValidationPipe({ transform: true })) query: PublicListQueryDto) {
     this.logger.log('(C) Getting all pokemons: ', PokemonController.name);
     const salida = await this.pokemonResolver.getAll(query);
-    return res.status(salida[0].code).json(salida[0]);
+    return sendResolver(res, salida, 'item');
   }
 
   @Get('pokes-home')
   async getPokesHome(@Res() res: Response) {
     this.logger.log('(C) Getting all pokemons: ', PokemonController.name);
     const salida = await this.pokemonResolver.getPokesHome();
-    return res.status(salida[0].code).json(salida[0]);
+    return sendResolver(res, salida, 'item');
   }
 
   @Get(':id')
   async findOne(@Res() res: Response, @Param('id') id: string) {
     this.logger.log('(C) Getting one pokemon: ', PokemonController.name);
     const salida = await this.pokemonResolver.getPokemonById(+id);
-    return res.status(salida[0].code).json(salida[0].data);
+    return sendResolver(res, salida, 'data');
   }
 
   @Get('poke-user/:id')
@@ -57,7 +54,7 @@ export class PokemonController {
   async getPokeByUser(@Res() res: Response, @Param('id') id: string, @Req() req: any) {
     this.logger.log('(C) Getting pokemon user: ', PokemonController.name);
     const salida = await this.pokemonResolver.pokemonByUser(+id, req.user.userId);
-    return res.status(salida[0].code).json(salida[0]);
+    return sendResolver(res, salida, 'item');
   }
 
   @Get('pokes-user/:id')
@@ -66,7 +63,7 @@ export class PokemonController {
   async getPokesUser(@Res() res: Response, @Param('id') id: string) {
     this.logger.log('(C) Getting all pokemons by user: ', PokemonController.name);
     const salida = await this.pokemonResolver.pokemonsByUser(+id);
-    return res.status(salida[0].code).json(salida[0]);
+    return sendResolver(res, salida, 'item');
   }
 
   @Post('edit/:id')
@@ -76,7 +73,7 @@ export class PokemonController {
     this.logger.log('(C) Updating pokemon: '+id, PokemonController.name);
     if (updatePokemonDto.userId !== undefined && Number(updatePokemonDto.userId) !== req.user.userId) throw new ForbiddenException('No se puede cambiar el propietario');
     const salida = await this.pokemonResolver.editPokemon(+id, updatePokemonDto, req.user.userId);
-    return res.status(salida[0].code).json(salida[0].data);
+    return sendResolver(res, salida, 'data');
   }
 
 

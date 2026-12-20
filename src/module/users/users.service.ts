@@ -26,7 +26,9 @@ export class UsersService {
 
   async findAll() {
     this.logger.log('(S) Getting all users: ', UsersService.name);
-    return this.userRepository.find();
+    return this.userRepository.find({
+      select: ['id', 'name', 'lastName', 'avatarUrl', 'nickName', 'isOrganizer', 'isActive'],
+    });
   }
 
   async findOrCreateGoogleUser(profile: Pick<User, 'googleId' | 'email' | 'name' | 'lastName'>) {

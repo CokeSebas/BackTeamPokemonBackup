@@ -1,4 +1,4 @@
-import { Body, Controller, Post, ValidationPipe } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Post, ValidationPipe } from '@nestjs/common';
 import { AppEventService } from './app-event.service';
 import { CreateAppEventDto } from './dto/create-app-event.dto';
 
@@ -10,7 +10,9 @@ export class AppEventController {
 
   @Post()
   async createEvent(@Body(new ValidationPipe({ transform: true })) body: CreateAppEventDto) {
-    console.log('(C) Creating app event:');
+    if (body.eventType.trim().toUpperCase() === 'SHARED_TEAM_CREATED') {
+      throw new BadRequestException('Reserved event type');
+    }
     return await this.appEventService.createEvent({
       userId: body.userId ?? null,
       eventType: body.eventType,

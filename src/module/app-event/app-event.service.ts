@@ -12,8 +12,10 @@ export class AppEventService {
     private readonly appEventRepository: Repository<AppEvent>,
   ) {}
 
-  async createEvent(data: CreateAppEventDto): Promise<AppEvent> {
-    const event = this.appEventRepository.create({
+  async createEvent(data: CreateAppEventDto, repository = this.appEventRepository): Promise<AppEvent | null> {
+    if (process.env.NODE_ENV !== 'production') return null;
+
+    const event = repository.create({
       userId: data.userId ?? null,
       eventType: data.eventType,
       teamName: data.teamName ?? null,
@@ -22,6 +24,6 @@ export class AppEventService {
       userAgent: data.userAgent ?? null,
     });
 
-    return await this.appEventRepository.save(event);
+    return await repository.save(event);
   }
 }

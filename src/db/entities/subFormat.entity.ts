@@ -5,9 +5,9 @@ export class SubFormat {
   @PrimaryGeneratedColumn()
   id: number;  // Identificador único del formato
 
-  @Column({ length: 50, unique: true, name: 'sub_format_name' })
+  @Column({ name: 'sub_format_name' })
   subFormatName: string;  // Nombre del formato (regs)
   
-  @Column({ length: 50, unique: true, name: 'abrev_sub_format' })
-  abrevSubFormat: string;  // Nombre del formato (regsH)
+  @Column({ type: 'varchar', nullable: true, name: 'abrev_sub_format' })
+  abrevSubFormat: string | null;
 }

@@ -15,18 +15,22 @@ import { ParserModule } from '../parser/parser.module';
 import { TeamAccessGuard } from './team-access.guard';
 import { BulkOperationGuard } from '../../auth/bulk-operation.guard';
 
+import { AppEventModule } from '../app-event/app-event.module';
+import { SharedTeamsController } from './shared-teams.controller';
+import { SharedTeamsService } from './shared-teams.service';
+
 @Module({
   imports: [
     TypeOrmModule.forFeature([Teams]),
-    HttpModule,
+    HttpModule, AppEventModule,
     CommonModule,
     SubFormatsModule,
     UsersModule,
     VisionModule,
     ParserModule,
   ],
-  controllers: [TeamsController],
-  providers: [TeamsService, TeamsResolver, MyLoggerService, ImageValidatorService, TeamAccessGuard, BulkOperationGuard],
+  controllers: [TeamsController, SharedTeamsController],
+  providers: [SharedTeamsService, TeamsService, TeamsResolver, MyLoggerService, ImageValidatorService, TeamAccessGuard, BulkOperationGuard],
   exports: [TeamsResolver, TeamsService]
 
 })

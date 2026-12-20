@@ -1,3 +1,5 @@
+import { ApiContractInterceptor, ApiExceptionFilter } from './module/common/http/api-contract';
+import { failure, wantsContract } from './module/common/http/api-response';
 import { INestApplication } from '@nestjs/common';
 import rateLimit from 'express-rate-limit';
 import type { NextFunction, Request, Response } from 'express';
@@ -17,10 +19,18 @@ export function configureApp(app: INestApplication): void {
   });
   app.use((_request: Request, response: Response, next: NextFunction) => {
     response.vary('Origin');
+    response.vary('Accept');
     next();
   });
   app.setGlobalPrefix(API_PREFIX);
-  app.use(rateLimit({ windowMs: 60 * 1000, max: 60 }));
+  app.useGlobalInterceptors(new ApiContractInterceptor());
+  app.useGlobalFilters(new ApiExceptionFilter(app.getHttpAdapter()));
+  app.use(rateLimit({
+    windowMs: 60 * 1000, max: 60,
+    handler: (req, res, _next, options) => {
+      res.status(429).send(wantsContract(req) ? failure(429, options.message, req.path) : options.message);
+    },
+  }));
   app.use((request: Request, _response: Response, next: NextFunction) => {
     // Only trusted browser origins may use ambient credentials on existing routes.
     // Explicit Bearer tokens and the API-key guard retain their existing behavior.

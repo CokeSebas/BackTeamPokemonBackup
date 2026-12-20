@@ -1,3 +1,4 @@
+import { SESSION_SECONDS } from '../module/common/jwt-token/jwt-token.service';
 import {
   Controller, ForbiddenException, Get, Header, HttpCode, HttpStatus, Post,
   Query, Req, Res,
@@ -42,7 +43,7 @@ export class AuthController {
     try {
       const token = await this.google.complete(code, state, readAuthCookie(request, 'google_flow'));
       const session = authCookie('session');
-      response.cookie(session.name, token, { ...session.options, maxAge: 24 * 60 * 60 * 1000 });
+      response.cookie(session.name, token, { ...session.options, maxAge: SESSION_SECONDS * 1000 });
     } catch {
       return response.redirect(this.frontendCallback(true));
     }
@@ -52,11 +53,31 @@ export class AuthController {
   @Get('me')
   @Header('Cache-Control', 'no-store')
   me(@Req() request: Request) {
+    return this.google.currentUser(this.sessionToken(request));
+  }
+
+  private sessionToken(request: Request) {
     const authorization = request.headers.authorization;
-    const token = authorization === undefined
+    return authorization === undefined
       ? readAuthCookie(request, 'session')
       : /^Bearer (\S+)$/i.exec(authorization)?.[1];
-    return this.google.currentUser(token);
+  }
+
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  async refresh(@Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    if (!frontendOrigins().includes(request.headers.origin)) {
+      throw new ForbiddenException('Origen no permitido');
+    }
+    const current = this.sessionToken(request);
+    const token = await this.google.renewSession(current);
+    // The middleware also maps HttpOnly cookies to Authorization.
+    if (current !== readAuthCookie(request, 'session')) return { token };
+
+    const session = authCookie('session');
+    response.cookie(session.name, token, { ...session.options, maxAge: SESSION_SECONDS * 1000 });
+    return {};
   }
 
   @Post('logout')

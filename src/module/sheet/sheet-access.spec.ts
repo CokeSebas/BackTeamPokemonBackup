@@ -7,6 +7,8 @@ import { ApiKeyGuard } from '../../auth/api-key.guard';
 import { BulkOperationGuard } from '../../auth/bulk-operation.guard';
 import { SheetController } from './sheet.controller';
 import { SheetService } from './sheet.service';
+import { UserAccessGuard } from '../common/jwt-token/user-access.guard';
+import { JwtTokenService } from '../common/jwt-token/jwt-token.service';
 
 describe('acceso HTTP a la carga masiva', () => {
   let app: INestApplication;
@@ -15,7 +17,13 @@ describe('acceso HTTP a la carga masiva', () => {
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       controllers: [SheetController],
-      providers: [BulkOperationGuard,
+      providers: [BulkOperationGuard, UserAccessGuard,
+        { provide: JwtTokenService, useValue: {
+          validateSessionToken: async (token: string) => {
+            if (token === 'invalid') throw new Error();
+            return { userId: 3, isAdmin: token === 'admin' };
+          },
+        } },
         { provide: APP_GUARD, useClass: ApiKeyGuard },
         { provide: SheetService, useValue: { syncFromGoogleSheet: sync } },
         { provide: ConfigService, useValue: { get: (key: string) => key === 'API_KEY' ? 'api-test-secret' : bulkToken } }],
@@ -31,6 +39,17 @@ describe('acceso HTTP a la carga masiva', () => {
     await request(app.getHttpServer()).post('/sheet/sync-sheet').set('x-api-key', 'api-test-secret').send({}).expect(401);
     await request(app.getHttpServer()).post('/sheet/sync-sheet').set('x-api-key', 'api-test-secret').set('x-bulk-operation-token', 'wrong').send({}).expect(401);
     expect(sync).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['admin', 201], ['member', 403], ['invalid', 401],
+  ] as const)('valida la sesión %s para sincronizar desde el perfil', async (token, status) => {
+    const body = { url: 'https://docs.google.com/spreadsheets/d/example/export?format=csv', subFormatId: 10 };
+    await request(app.getHttpServer()).post('/sheet/sync-sheet')
+      .set('x-api-key', 'api-test-secret').set('Authorization', 'Bearer ' + token)
+      .send(body).expect(status);
+    if (status === 201) expect(sync).toHaveBeenCalledWith(body.url, body.subFormatId);
+    else expect(sync).not.toHaveBeenCalled();
   });
 
   it('permite sincronizar con ambas credenciales', async () => {

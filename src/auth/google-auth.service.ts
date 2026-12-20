@@ -1,3 +1,4 @@
+import { ApiUnauthorizedException } from '../module/common/http/api-response';
 import { Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
@@ -108,16 +109,21 @@ export class GoogleAuthService {
     return this.tokens.createToken('userId', user.id);
   }
 
+  async renewSession(token: string | undefined) {
+    const user = await this.currentUser(token);
+    return this.tokens.createToken('userId', user.id);
+  }
+
   async currentUser(token: string | undefined) {
-    if (!token) throw new UnauthorizedException('Sesión requerida');
+    if (!token) throw new ApiUnauthorizedException('Sesión requerida');
     let userId: number;
     try {
       ({ userId } = await this.tokens.validateSessionToken(token));
     } catch {
-      throw new UnauthorizedException('Sesión inválida');
+      throw new ApiUnauthorizedException('Sesión inválida');
     }
     const user = await this.users.findSessionProfile(userId);
-    if (!user?.isActive) throw new UnauthorizedException('Cuenta no activa');
+    if (!user?.isActive) throw new ApiUnauthorizedException('Cuenta no activa');
     return user;
   }
 }

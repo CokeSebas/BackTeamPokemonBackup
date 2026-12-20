@@ -1,3 +1,4 @@
+import { sendResolver } from '../common/http/api-response';
 import { Controller, Get, Post, Body, Patch, Param, Delete, Res, Query, UseGuards, ValidationPipe } from '@nestjs/common';
 import { Response } from 'express';
 import { UsersService } from './users.service';
@@ -6,7 +7,7 @@ import { UpdateUserDto } from './dto/update-user.dto';
 import { MyLoggerService } from '../common/logger/myLogger.service';
 import { UsersResolver } from './users.resolver';
 import { ChangePasswordDto } from './dto/change-password.dto';
-import { UserAccessGuard } from '../common/jwt-token/user-access.guard';
+import { AdminOnly, UserAccessGuard } from '../common/jwt-token/user-access.guard';
 import { LoginUserDto } from './dto/login-user.dto';
 import { EmailRequestDto } from './dto/email-request.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
@@ -26,27 +27,25 @@ export class UsersController {
 
     const salida = await this.usersResolver.create(createUserDto);
 
-    if(salida[0].status == 'success'){
-      return res.status(salida[0].code).json({salida});
-    }else{
-      return res.status(salida[0].code).json({salida});
-    }
+    return sendResolver(res, salida, 'wrapped');
   }
 
   @Get('/verify-account')
   async verifyAccount(@Query('token') token: string, @Res() res) {
     this.logger.log('(C) Verifying account', UsersController.name);
     const salida = await this.usersResolver.verifyEmail(token);
-    return res.status(salida[0].code).json({salida});
+    return sendResolver(res, salida, 'wrapped');
   }
 
   @Get()
+  @UseGuards(UserAccessGuard)
+  @AdminOnly()
   async findAll(@Res() res: Response) {
     this.logger.log('(C) Getting all users', UsersController.name);
     
     const salida = await this.usersResolver.getAll();
 
-    return res.status(salida[0].code).json({salida});
+    return sendResolver(res, salida, 'wrapped');
   }
 
   @Get(':id')
@@ -62,7 +61,7 @@ export class UsersController {
   async update(@Param('id') id: number, @Body(new ValidationPipe({ transform: true })) updateUserDto: UpdateUserDto, @Res() res: Response): Promise<Object> {
     this.logger.log('(C) Updating user '+id, UsersController.name);
     const salida = await this.usersResolver.editUser(id, updateUserDto);
-    return res.status(salida[0].code).json({salida});
+    return sendResolver(res, salida, 'wrapped');
   }
 
   @Post('/edit/password/:id')
@@ -70,7 +69,7 @@ export class UsersController {
   async updatePassword(@Param('id') id: number, @Body(new ValidationPipe({ transform: true })) changePasswordDto: ChangePasswordDto, @Res() res: Response): Promise<Object> {
     this.logger.log('(C) Updating password '+id, UsersController.name);
     const salida = await this.usersResolver.changePassword(id, changePasswordDto);
-    return res.status(salida[0].code).json({salida});
+    return sendResolver(res, salida, 'wrapped');
   }
 
   @Delete(':id')
@@ -92,29 +91,21 @@ export class UsersController {
 
     const salida = await this.usersResolver.loginUser(loginUserDto);
 
-    return res.status(salida[0].code).json(salida[0]);
+    return sendResolver(res, salida, 'item');
   }
 
   @Post('/forgot-password')
   async forgotPassword(@Body(new ValidationPipe({ transform: true })) email: EmailRequestDto, @Res() res: Response): Promise<Object> {
     this.logger.log('(C) Forgot password', UsersController.name);
     const salida = await this.usersResolver.forgotPassword(email);
-    if(salida[0].status == 'success'){
-      return res.status(salida[0].code).json(salida[0]);
-    }else{
-      return res.status(salida[0].code).json(salida[0]);
-    }
+    return sendResolver(res, salida, 'item');
   }
 
   @Post('/reset-password')
   async resetPassword(@Body(new ValidationPipe({ transform: true })) resetPasswordDto: ResetPasswordDto, @Res() res: Response): Promise<Object> {
     this.logger.log('(C) Reset password', UsersController.name);
     const salida = await this.usersResolver.resetPassword(resetPasswordDto);
-    if(salida[0].status == 'success'){
-      return res.status(salida[0].code).json(salida[0]);
-    }else{
-      return res.status(salida[0].code).json(salida[0]);
-    }
+    return sendResolver(res, salida, 'item');
   }
 
   @Post('/resend-verification-email')
@@ -129,6 +120,6 @@ export class UsersController {
 
     const salida = await this.usersResolver.resendVerificationEmail(body.email);
 
-    return res.status(salida[0].code).json({ salida });
+    return sendResolver(res, salida, 'wrapped');
   }
 }

@@ -36,7 +36,9 @@ describe('configuración JWT compartida', () => {
     const session = await tokens.validateToken(await tokens.createToken('userId', 1));
     const reset = await tokens.validateToken(await tokens.createPasswordResetToken('test@example.com'));
     expect(session.userId).toBe(1);
-    expect(session.exp - session.iat).toBe(86400);
+    expect(session.exp - session.iat).toBe(10800);
+    const email = await tokens.validateToken(await tokens.createToken('email', 'test@example.com'));
+    expect(email.exp - email.iat).toBe(86400);
     expect(reset.exp - reset.iat).toBe(3600);
     await module.close();
   });

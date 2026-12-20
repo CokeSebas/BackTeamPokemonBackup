@@ -176,7 +176,7 @@ export class TeamsResolver {
     });
   }
 
-  async getTeamById(id: number) {
+  async getTeamById(id: number, countView = false) {
     this.logger.log( '(R) Getting team by id: ' + id, TeamsResolver.name );
 
     // Solo equipos públicos
@@ -190,6 +190,10 @@ export class TeamsResolver {
       );
 
       data = await this.getDetailTeam(teamJson, team);
+      if (countView) {
+        const viewsCount = await this.teamsService.recordView(id);
+        if (viewsCount != null) data = { ...data, viewsCount };
+      }
 
       salida = [{
         data: data,
@@ -210,7 +214,7 @@ export class TeamsResolver {
   }
 
 
-  async getUserTeam(id: number, userId: number) {
+  async getUserTeam(id: number, userId: number, countView = false) {
     this.logger.log(
       '(R) Getting user team: ' + id,
       TeamsResolver.name
@@ -245,6 +249,7 @@ export class TeamsResolver {
     );
 
     data = await this.getDetailTeam(teamJson, team);
+    if (countView) await this.teamsService.recordView(id);
 
     salida = [{
       data: data,

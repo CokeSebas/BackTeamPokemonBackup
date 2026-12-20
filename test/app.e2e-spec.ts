@@ -1,3 +1,4 @@
+import { CONTRACT } from '../src/module/common/http/api-response';
 import { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
@@ -49,13 +50,33 @@ describe('API HTTP (integración con servicios simulados)', () => {
     await request(app.getHttpServer()).get('/').set('x-api-key', key).expect(404);
   });
 
-  it('valida y acepta notificaciones con el formato de la entidad', async () => {
+  it('permite consultar notificaciones con la API key', async () => {
+    await request(app.getHttpServer()).get('/api/notification').set('x-api-key', key).expect(200, []);
+  });
+
+  it('no permite crear notificaciones por HTTP ni con una API key correcta', async () => {
     const body = { textId: 'test-1', title: 'Título', message: 'Mensaje', link: '/teams', publishDate: '2026-11-27' };
-    await request(app.getHttpServer()).post('/api/notification').set('x-api-key', key).send(body).expect(201);
-    expect(createNotification).toHaveBeenCalledWith(body);
-    await request(app.getHttpServer()).post('/api/notification').set('x-api-key', key).send({ ...body, publishDate: 'inválida' }).expect(400);
-    await request(app.getHttpServer()).post('/api/notification').set('x-api-key', key).send({ ...body, title: 'x'.repeat(256) }).expect(400);
-    expect(createNotification).toHaveBeenCalledTimes(1);
+    await request(app.getHttpServer()).post('/api/notification').set('x-api-key', key).send(body).expect(404);
+    expect(createNotification).not.toHaveBeenCalled();
+  });
+
+  it('negotiates lists and guard errors without changing existing clients', async () => {
+    const server = app.getHttpServer();
+    await request(server).get('/api/notification').set('x-api-key', key).expect(200, []);
+    const list = await request(server).get('/api/notification').set('Accept', CONTRACT).set('x-api-key', key).expect(200);
+    expect(list.body).toMatchObject({ status: 'success', code: 200, data: [] });
+    expect(list.headers.vary).toContain('Accept');
+    const error = await request(server).get('/api/notification').set('Accept', CONTRACT).expect(401);
+    expect(error.body).toMatchObject({ status: 'error', code: 401, errorCode: 'INVALID_API_KEY', data: null });
+  });
+
+  it('normalizes multipart success and errors', async () => {
+    const upload = () => request(app.getHttpServer()).post('/api/tournament-rounds/upload-round/1')
+      .set('Accept', CONTRACT).set('x-api-key', key);
+    const saved = await upload().attach('file', Buffer.from('<html></html>'), 'round.html').expect(201);
+    expect(saved.body).toMatchObject({ code: 201, data: { ok: true } });
+    const bad = await upload().attach('file', Buffer.from('invalid'), 'round.html').expect(400);
+    expect(bad.body).toMatchObject({ code: 400, status: 'error', data: null });
   });
 
   it.each(['/api/tournament-standing/upload-standing/1', '/api/tournament-rounds/upload-round/1', '/api/tournament-results/upload-results/1'])(

@@ -1,4 +1,5 @@
-import { BadRequestException, CanActivate, ExecutionContext, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { ApiUnauthorizedException } from '../common/http/api-response';
+import { BadRequestException, CanActivate, ExecutionContext, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -21,16 +22,16 @@ export class TournamentAccessGuard implements CanActivate {
     const request = context.switchToHttp().getRequest();
     const header = request.headers.authorization;
     const bearer = typeof header === 'string' && /^Bearer\s+(\S+)$/i.exec(header);
-    if (!bearer) throw new UnauthorizedException('Token de autenticación requerido');
+    if (!bearer) throw new ApiUnauthorizedException('Token de autenticación requerido');
     let payload: any;
     try { payload = await this.jwt.validateSessionToken(bearer[1]); }
-    catch { throw new UnauthorizedException('Token inválido'); }
+    catch { throw new ApiUnauthorizedException('Token inválido'); }
     const userId = Number(payload?.userId);
-    if (!Number.isSafeInteger(userId) || userId <= 0 || payload?.purpose) throw new UnauthorizedException('Token inválido');
+    if (!Number.isSafeInteger(userId) || userId <= 0 || payload?.purpose) throw new ApiUnauthorizedException('Token inválido');
     const source = this.reflector.get<string>(TOURNAMENT_ID_SOURCE, context.getHandler());
     if (source === 'create') {
       const user = await this.users.findOne({ where: { id: userId } });
-      if (!user) throw new UnauthorizedException('Usuario no encontrado');
+      if (!user) throw new ApiUnauthorizedException('Usuario no encontrado');
       const claimedOwner = request.body?.user_id;
       if (claimedOwner !== undefined && Number(claimedOwner) !== userId) {
         throw new ForbiddenException('No puedes crear un torneo para otro usuario');
@@ -45,7 +46,7 @@ export class TournamentAccessGuard implements CanActivate {
       this.users.findOne({ where: { id: userId } }),
       this.tournaments.findOne({ where: { id: tournamentId } }),
     ]);
-    if (!user) throw new UnauthorizedException('Usuario no encontrado');
+    if (!user) throw new ApiUnauthorizedException('Usuario no encontrado');
     if (!tournament) throw new NotFoundException('Torneo no encontrado');
     if (!user.isAdmin && !(user.isOrganizer && Number(tournament.userId) === userId)) {
       throw new ForbiddenException('No tienes permiso para modificar este torneo');

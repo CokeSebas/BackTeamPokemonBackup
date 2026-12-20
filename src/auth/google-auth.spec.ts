@@ -105,6 +105,19 @@ describe('Google OAuth HTTP', () => {
     process.env = originalEnv;
     await app?.close();
   });
+  it('renueva solo sesiones vigentes desde el frontend', async () => {
+    const http = await init();
+    repo.findOne.mockResolvedValue(profile);
+    const refresh = (token: string) => http.post('/api/auth/refresh')
+      .set('Origin', localFrontend).set('Authorization', 'Bearer ' + token);
+    await refresh(jwt.sign({ userId: 7 }, { expiresIn: -1 })).expect(401);
+    await refresh(jwt.sign({ email: profile.email })).expect(401);
+    const result = await refresh(jwt.sign({ userId: 7 })).expect(200);
+    const payload = jwt.verify(result.body.token);
+    expect(payload.exp - payload.iat).toBe(10800);
+    expect(payload.userId).toBe(7);
+  });
+
   afterAll(() => jest.restoreAllMocks());
 
   it('registra por sub, devuelve un perfil sin credenciales y elimina la sesión del navegador', async () => {
@@ -119,6 +132,7 @@ describe('Google OAuth HTTP', () => {
     expect(cookie(completed, 'google_flow')).toContain('Expires=');
     const session = cookie(completed, 'session');
     expect(session).toContain('HttpOnly');
+    expect(session).toContain('Max-Age=10800');
     expect(session).toContain('SameSite=Lax');
     expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({
       googleId: 'google-sub', provider: 'google', email: 'test@example.com',
@@ -128,6 +142,9 @@ describe('Google OAuth HTTP', () => {
       .toBe(flow.split(';')[0].split('=')[1]);
 
     repo.findOne.mockResolvedValue(profile);
+    const renewed = await http.post('/api/auth/refresh').set('Origin', localFrontend)
+      .set('Cookie', session.split(';')[0]).expect(200, {});
+    expect(cookie(renewed, 'session')).toContain('Max-Age=10800');
     await http.get('/api/auth/me').set('Cookie', session.split(';')[0])
       .set('Origin', localFrontend).expect(200, profile)
       .expect('Access-Control-Allow-Credentials', 'true');

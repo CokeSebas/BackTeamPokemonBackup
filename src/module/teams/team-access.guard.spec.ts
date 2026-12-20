@@ -55,4 +55,15 @@ describe('TeamAccessGuard', () => {
     request.body.userId = 1;
     await expect(guard.canActivate(context)).resolves.toBe(true);
   });
+
+  it('allows guests but rejects invalid credentials for sharing', async () => {
+    access = 'optional';
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+    expect(request.user).toBeUndefined();
+    request.headers.authorization = 'Bearer invalid';
+    await expect(guard.canActivate(context)).rejects.toBeInstanceOf(UnauthorizedException);
+    authorize({ userId: 7 });
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+    expect(request.user.userId).toBe(7);
+  });
 });

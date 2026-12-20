@@ -189,6 +189,20 @@ export class TeamsService {
       .getMany();                               // Devuelve los resultados
   }
 
+  async recordView(id: number): Promise<string | undefined> {
+    try {
+      const [rows] = await this.teamRepository.query(
+        'UPDATE teams SET views_count = views_count + 1 WHERE id = $1 RETURNING views_count',
+        [id],
+      );
+      return rows[0]?.views_count;
+    } catch (error) {
+      // Analytics must not prevent a successful detail response.
+      this.logger.warn(`Cannot count view for team ${id}: ${error.code ?? 'unknown'}`, TeamsService.name);
+      return undefined;
+    }
+  }
+
   async findOne(id: number) {
     this.logger.log('(S) Getting team by id: '+id, TeamsService.name);
     return this.teamRepository.findOne({ where: { id } });
